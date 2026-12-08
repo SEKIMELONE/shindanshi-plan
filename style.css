@@ -684,3 +684,30 @@ body.bar-hidden .selbar { bottom: calc(env(safe-area-inset-bottom) + 14px); }
 .ad-more { border: 1px dashed var(--border); background: transparent; color: var(--muted); border-radius: 6px; font-size: 10.5px; font-weight: 700; padding: 1px 2px; cursor: pointer; }
 /* カレンダーのダブルタップで画面が拡大しないように */
 .cal-body .col, .cal-allday .ad { touch-action: manipulation; }
+
+/* ---------- 貯めたコマ（終わらなかったコマのフォルダ） ---------- */
+.stock-btn { display: flex; align-items: center; gap: 8px; width: 100%; margin: 12px 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
+.stock-btn svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.stock-btn span { flex: 1; }
+.stock-btn b { font-size: 16px; }
+.stock-btn small { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+.stock-btn i { font-style: normal; color: var(--faint); font-size: 18px; line-height: 1; }
+.stock-btn.empty { color: var(--faint); font-weight: 600; }
+.stock-btn.empty b { font-size: 14px; }
+.stock-btn.side { margin: 0; }
+#dlg-form .sticky-head small { flex: 1; font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 8px; }
+.stk-days { margin: 0; padding: 2px 0 6px; flex-wrap: wrap; overflow: visible; }
+.stk-days .chip small { font-size: 11px; opacity: .75; }
+.stk-g { margin-top: 8px; }
+.stk-g summary { display: flex; align-items: center; gap: 8px; padding: 10px 4px; font-size: 14.5px; font-weight: 700; cursor: pointer; list-style: none; }
+.stk-g summary::-webkit-details-marker { display: none; }
+.stk-g summary::after { content: '▾'; color: var(--faint); font-size: 12px; transition: transform .2s; }
+.stk-g[open] summary::after { transform: rotate(180deg); }
+.stk-g summary small { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--muted); }
+.stk-g ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-left: 4px solid var(--c); border-radius: 10px; overflow: hidden; }
+.stk-g li { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; border-top: 1px solid var(--border); }
+.stk-g li:first-child { border-top: 0; }
+.stk-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.stk-tx b { font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; }
+.stk-tx small { font-size: 11.5px; color: var(--faint); }
+.stk-x { min-width: 34px; padding-left: 0; padding-right: 0; }

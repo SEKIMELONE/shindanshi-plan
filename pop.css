@@ -265,3 +265,8 @@
 [data-design="pop"] .ad-tog { color: var(--ink); font-weight: 700; }
 [data-design="pop"] .ad-tog i { color: var(--accent); }
 [data-design="pop"] .ad-more { border: 1.5px solid var(--ink); border-radius: 8px; color: var(--ink); background: var(--surface); box-shadow: var(--pop-sm); font-weight: 900; }
+
+/* 貯めたコマ */
+[data-design="pop"] .stock-btn { border: 2px solid var(--ink); border-radius: var(--radius); background: color-mix(in srgb, var(--sun) 30%, var(--surface)); }
+[data-design="pop"] .stock-btn.empty { background: var(--surface); border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
+[data-design="pop"] .stk-g ul { border: 2px solid var(--ink); border-left: 6px solid var(--c); }

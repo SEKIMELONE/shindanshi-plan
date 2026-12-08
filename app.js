@@ -11,7 +11,7 @@
   // ---------- 保存データ ----------
   function blank() {
     return { v: 1, settings: { start: PLAN.start, exam: PLAN.exam, theme: 'auto', pomo: true, dailyAt: '12:45', gcal: { url: '', token: '', lectures: false, color: '9', read: [], hideLect: true, span: 'sem' } },
-      weeks: {}, checks: {}, moves: {}, gsync: { hash: {}, last: 0, err: '', clast: 0, cerr: '' }, updatedAt: 0,
+      weeks: {}, checks: {}, moves: {}, swept: 0, gsync: { hash: {}, last: 0, err: '', clast: 0, cerr: '' }, updatedAt: 0,
       ov: { plan: {}, target: {}, pattern: {}, tt: {}, gantt: {} } };
   }
   function normalize(s) {
@@ -26,6 +26,7 @@
       weeks: s.weeks || {},
       checks: s.checks || {},
       moves: s.moves || {},
+      swept: Number(s.swept) || 0,   // 貯めたコマへ振り分け済みの週（この週までは終わっている）
       ov: { plan: ov.plan || {}, target: ov.target || {}, pattern: ov.pattern || {}, tt: ov.tt || {}, gantt: ov.gantt || {} },
     };
   }
@@ -149,6 +150,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function render() {
+    sweepStock();
     applyTheme();
     document.querySelectorAll('.tabs button').forEach(b => {
       if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -198,7 +200,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v96';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v97';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -265,8 +267,9 @@
       if (old) m = { d: old.d, a: old.a == null ? null : old.a + u.k * (POMO + BREAK) };
     }
     if (!m) return null;
+    if (m.stock || m.drop) return m;   // 貯めたコマ（stock）・消したコマ（drop）は、カレンダーに出さない
     const gap = rawWeek(parse(m.d)) - rawWeek(parse(key));
-    return gap === 0 || (m.carry && gap > 0) ? m : null;   // 持ち越しは何週先でもよい（重ねて持ち越すと4週以上先になる）
+    return gap === 0 || m.carry ? m : null;   // 貯めたコマから入れたもの（carry）はどの週にでも置ける
   }
   function isDone(key, u) {
     const c = S.checks[key] || {};
@@ -286,15 +289,16 @@
     const c = p.type === 'study' ? (idxs.length ? color(SUBJ[idxs[0]]) : color(OTHER)) : '';
     const key = ymd(date);
     const mv = getMove(key, u);
+    const hidden = !!(mv && (mv.stock || mv.drop));
     const carry = !!(mv && mv.carry), flex = !!u.flex || carry;
     const a = flex ? (mv && mv.a != null ? mv.a : null) : (u.a0 == null ? null : (mv && mv.a != null ? mv.a : u.a0));
     const mark = u.extra ? '（追加）' : u.k != null ? '①②③④'[u.k] : '';   // 持ち越しかどうかは見た目で区別しない（コマの画面にだけ書く）
     return {
-      s, u, uid: u.uid, w, date, key, text, p, idxs, subjName, short: short + mark, task, c, flex, carry,
+      s, u, uid: u.uid, w, date, key, text, p, idxs, subjName, short: short + mark, task, c, flex, carry, hidden, stock: !!(mv && mv.stock),
       // 分ける前に90分ごと記録したものは、実際にやった90分のまま数える（3つで1.5h）
       hours: u.k != null && !(S.checks[key] || {})[u.uid] && (S.checks[key] || {})[s.i] ? s.hours / u.n : u.hours,
       done: isDone(key, u),
-      shown: mv ? parse(mv.d) : date, a, b: a == null ? null : a + (u.dur || 0), moved: !!mv,
+      shown: mv && mv.d ? parse(mv.d) : date, a, b: a == null ? null : a + (u.dur || 0), moved: !!mv && !hidden,
     };
   }
 
@@ -303,15 +307,15 @@
     const evs = [];
     days.forEach(d => unitsOf(d).forEach(u => {
       const x = slotInfo(u, d);
-      if (x) { x.col = diff(days[0], x.shown); evs.push(x); }
+      if (x && !x.hidden) { x.col = diff(days[0], x.shown); evs.push(x); }
     }));
-    // 前の週から持ち越してきたコマ（何週前からでも）
+    // ほかの週のコマを、貯めたコマからこの週に入れたもの（何週前からでも）
     const lo = ymd(days[0]), hi = ymd(days[days.length - 1]), units = {};
     for (const mk in S.moves) {
       const m = S.moves[mk];
       if (!m || !m.carry || m.d < lo || m.d > hi) continue;
       const i = mk.indexOf('|'), key = mk.slice(0, i), uid = mk.slice(i + 1);
-      if (key >= lo) continue;   // この週のコマは上で並べた
+      if (key >= lo && key <= hi) continue;   // この週のコマは上で並べた
       const d = parse(key);
       const u = (units[key] ||= unitsOf(d)).find(v => v.uid === uid);
       if (!u) continue;
@@ -322,12 +326,98 @@
     }
     return evs;
   }
-  // 持ち越せるコマ：勉強・未完了（毎日の財務1問もふくむ。予備／振り返りは除く）。時間つきは終わる時刻が過ぎたもの、時間未定は日曜から
-  function carryable(x, days) {
-    if (x.p.type !== 'study' || x.done || x.hours === 0) return false;
-    if (x.col < 0 || x.col >= 7) return false;
-    if (x.a != null) return atMin(x.shown, x.b) <= Date.now();
-    return diff(days[6], today()) >= 0;
+  // ---------- 貯めたコマ（終わらなかったコマを入れておくフォルダ） ----------
+  // 週が終わったら（日曜の夜が明けて月曜0時になったら）、その週に終わらなかった勉強のコマを自動でここへ移す。
+  // 次の週へ積み増さないので、1週間あいてもカレンダーはその週の分だけ。やるときはフォルダから日を選んで入れる
+  // 入れるのは勉強・未完了のコマ。毎日の財務1問（15分）と、予備・振り返りは入れない（その日かぎりのもの）
+  const stockable = x => x.p.type === 'study' && !x.done && x.hours > 0 && x.s.day !== '毎日' && !/^(予備|振り返り)/.test(x.p.subj);
+  function stockIt(x) {
+    S.moves[moveKey(x.key, x.uid)] = { stock: true, at: ymd(today()) };
+  }
+  let cloudTried = false;   // ネットの記録を読みに行ったあとで振り分ける（古い記録で振り分けて、新しい記録を上書きしないため）
+  function sweepStock() {
+    if (gcalOn() && !cloudTried) return 0;
+    const to = Math.min(N, rawWeek(today()) - 1);   // 終わった週（今週の前の週）まで
+    if ((S.swept || 0) >= to) return 0;
+    let n = 0;
+    // はじめて振り分けるときは先週の分だけ（それより前の週の終わっていないコマまで入れると、多すぎて開く気がしなくなる）
+    for (let w = S.swept ? S.swept + 1 : to; w <= to; w++) {
+      const days = Array.from({ length: 7 }, (_, k) => addDays(weekStart(w), k));
+      weekEvents(days).forEach(x => {
+        if (x.col < 0 || x.col >= 7 || !stockable(x)) return;
+        S.moves[moveKey(x.key, x.uid)] = { stock: true, at: ymd(addDays(weekEnd(w), 1)) };
+        n++;
+      });
+    }
+    S.swept = to; save();
+    if (n) setTimeout(() => toast(`先週までに終わらなかった${n}コマを「貯めたコマ」に入れました`), 600);
+    return n;
+  }
+  // フォルダの中身（元の日付の古い順）
+  function stockList() {
+    const units = {}, out = [];
+    for (const mk in S.moves) {
+      const m = S.moves[mk];
+      if (!m || !m.stock) continue;
+      const i = mk.indexOf('|'), key = mk.slice(0, i), uid = mk.slice(i + 1);
+      const u = (units[key] ||= unitsOf(parse(key))).find(v => v.uid === uid);
+      const x = u && slotInfo(u, parse(key));
+      if (x) out.push(x);
+    }
+    return out.sort((p, q) => (p.key < q.key ? -1 : p.key > q.key ? 1 : (p.u.a0 ?? 9999) - (q.u.a0 ?? 9999) || String(p.uid).localeCompare(String(q.uid))));
+  }
+  const stockBtn = (cls = '') => {
+    const l = stockList();
+    const h = l.reduce((a, x) => a + x.hours, 0);
+    return `<button class="stock-btn${l.length ? '' : ' empty'}${cls}" data-action="stock" aria-label="貯めたコマを開く（${l.length}コマ）">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>
+      <span>貯めたコマ</span><b class="num">${l.length}</b>${l.length ? `<small class="num">${fmtH(h)}h</small>` : ''}<i aria-hidden="true">›</i></button>`;
+  };
+  function openStock() {
+    const t = today();
+    const dayOpts = Array.from({ length: 7 }, (_, k) => addDays(t, k));
+    if (!ui.stockDay || ui.stockDay < ymd(t)) ui.stockDay = ui.day && ui.day >= ymd(t) ? ui.day : ymd(t);
+    const list = stockList();
+    const groups = [];
+    list.forEach(x => {
+      const name = x.idxs.length ? SUBJ[x.idxs[0]] : OTHER;
+      let g = groups.find(g => g.name === name);
+      if (!g) groups.push(g = { name, items: [] });
+      g.items.push(x);
+    });
+    groups.sort((a, b) => SUBJ.indexOf(a.name) - SUBJ.indexOf(b.name));
+    const sum = list.reduce((a, x) => a + x.hours, 0);
+    const chips = dayOpts.map((d, k) => { const v = ymd(d);
+      return `<button class="chip" type="button" data-dlg="sday:${v}" aria-pressed="${v === ui.stockDay}">${k === 0 ? '今日' : k === 1 ? '明日' : `${md(d)}`}<small>（${DAYS[d.getDay()]}）</small></button>`; }).join('');
+    ui.stockOpen ||= new Set();
+    const rows = groups.map(g => `<details class="stk-g" style="--c:${color(g.name)}" data-g="${esc(g.name)}"${ui.stockOpen.has(g.name) ? ' open' : ''}>
+        <summary><span class="dot" style="background:${color(g.name)}"></span>${esc(g.name)}<small class="num">${g.items.length}コマ・${fmtH(g.items.reduce((a, x) => a + x.hours, 0))}h</small></summary>
+        <ul>${g.items.map(x => { const mk = moveKey(x.key, x.uid), tk = evTask(x);
+          return `<li><div class="stk-tx"><b>${esc(tk || evName(x))}${x.u.k != null ? ` ${'①②③④'[x.u.k]}` : x.u.extra ? '（追加）' : ''}</b><small>元は ${mdw(x.date)}・${fmtGain(x.hours)}</small></div>
+            <button class="btn small primary" type="button" data-dlg="put:${esc(mk)}">入れる</button>
+            <button class="btn ghost small stk-x" type="button" data-dlg="drop:${esc(mk)}" aria-label="${esc(tk || evName(x))}を消す">✕</button></li>`; }).join('')}</ul></details>`).join('');
+    const html = `<h2 class="sticky-head">貯めたコマ<small class="num">${list.length}コマ・${fmtH(sum)}h</small><button class="btn ghost small" data-dlg="cancel" type="button" aria-label="閉じる">✕</button></h2>
+      <p class="small muted">その週に終わらなかったコマは、日曜の夜（月曜0時）に自動でここへ入ります。やる日を選んで「入れる」を押すと、その日の「終日」の段に入ります（あとは好きな時間へドラッグ）。</p>
+      ${list.length ? `<div class="field"><span>入れる日</span><div class="chips stk-days" role="group" aria-label="入れる日">${chips}</div></div>${rows}`
+        : '<div class="empty-note">いまは空です。終わらなかったコマは、週が終わるとここに入ります。</div>'}`;
+    const handler = act => {
+      $form.querySelectorAll('details.stk-g').forEach(d => { if (d.open) ui.stockOpen.add(d.dataset.g); else ui.stockOpen.delete(d.dataset.g); });
+      const i = act.indexOf(':'), op = act.slice(0, i), v = act.slice(i + 1);
+      if (op === 'sday') { ui.stockDay = v; openStock(); return false; }
+      if (op === 'put' && S.moves[v] && S.moves[v].stock) {
+        S.moves[v] = { d: ui.stockDay, carry: true };
+        save(); render(); openStock();
+        toast(`${mdw(parse(ui.stockDay))}の「終日」の段に入れました`); return false;
+      }
+      if (op === 'drop' && S.moves[v] && S.moves[v].stock) {
+        if (!confirm('このコマを消します（やらないことにします）。よろしいですか？')) return false;
+        S.moves[v] = { drop: true };
+        save(); render(); openStock(); toast('消しました'); return false;
+      }
+      return undefined;
+    };
+    if ($dlg.open && dlgHandler && dlgHandler.stock) { $form.innerHTML = html; dlgHandler = Object.assign(handler, { stock: true }); }
+    else openDlg(html, Object.assign(handler, { stock: true }));
   }
   // 選んだコマ（いま表示している週の分）
   function selectedEvs() {
@@ -337,12 +427,9 @@
   const selBar = () => !ui.sel.size ? '' : `<div class="selbar" role="toolbar" aria-label="選んだコマ">
       <b class="num">${ui.sel.size}件</b>
       <button class="btn small" data-action="sel-done">終わった</button>
-      <button class="btn small" data-action="sel-carry">次の週へ</button>
+      <button class="btn small" data-action="sel-stock">貯めたコマへ</button>
       <button class="btn small" data-action="sel-reset">元の時間に</button>
       <button class="btn ghost small" data-action="sel-clear" aria-label="選ぶのをやめる">✕</button></div>`;
-  function carryOver(x) {
-    S.moves[moveKey(x.key, x.uid)] = { d: ymd(addDays(x.shown, 7)), carry: true };
-  }
 
   // 重なったコマを横に並べる（Googleカレンダーと同じ考え方）
   function layoutLanes(evs) {
@@ -447,7 +534,6 @@
 
     const ranges = SUBJ.slice(0, STUDY_N).map((name, i) => [name, range(w, i)]).filter(([, r]) => r)
       .map(([name, r]) => `<li><span class="dot" style="background:${color(name)}"></span><div><div class="nm">${esc(name)}</div><div class="tx">${esc(r)}</div></div></li>`).join('');
-    const carryN = w < N ? evs.filter(x => carryable(x, days)).length : 0;
 
     return `
       <div class="calnav">
@@ -465,6 +551,7 @@
         <div class="hours-row"><div class="bar${act >= tgt && tgt > 0 ? ' good' : ''}"><i style="width:${pct(act, tgt)}%"></i></div></div>
       </div>
       ${banners}
+      ${stockBtn()}
       <div class="cal" style="--hpx:${HOUR_PX}px">
         <div class="cal-sticky">
           <div class="cal-weekbar">
@@ -476,9 +563,6 @@
         </div>
         <div class="cal-row cal-allday"><div class="gutter">${adGutter}</div>${allday}</div>
         <div class="cal-row cal-body" style="height:${(MAX_H - MIN_H) * HOUR_PX}px"><div class="gutter">${hours.join('')}</div>${cols}</div>
-      </div>
-      <div class="cal-foot">
-        ${carryN ? `<button class="btn small" data-action="carry-week">終わっていないコマを次の週へ（${carryN}件）</button>` : ''}
       </div>
       <div class="section-h"><h2>この週の範囲</h2><button class="btn ghost small" data-action="openweek" data-w="${w}">週の詳細 ›</button></div>
       <div class="card flush">${ranges ? `<ul class="ranges">${ranges}</ul>` : '<div class="empty-note">この週の範囲はありません。</div>'}</div>${selBar()}${extOn() ? `<button class="fab" data-action="newev" aria-label="予定を追加"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` : ''}`;
@@ -510,19 +594,19 @@
     const rng = x.idxs.map(j => [j, range(x.w, j)]).filter(([, r]) => r);
     const title = x.p.type === 'lecture' ? x.p.task : (x.subjName || x.p.task);
     const when = x.a == null ? (s.day === '毎日' ? '毎日' : x.flex ? '時間未定（25分）' : esc(s.time)) : `${hm(x.a)}〜${hm(x.b)}`;
-    const orig = x.flex ? `${mdw(x.date)}（時間未定）` : `${mdw(x.date)} ${s.day === '毎日' ? '' : esc(s.period)}${u.a0 == null ? '' : `（${hm(u.a0)}〜${hm(u.a0 + u.dur)}）`}`;
+    const orig = u.flex ? `${mdw(x.date)}（時間未定）` : `${mdw(x.date)} ${s.day === '毎日' ? '' : esc(s.period)}${u.a0 == null ? '' : `（${hm(u.a0)}〜${hm(u.a0 + u.dur)}）`}`;
     openDlg(`<h2>${esc(title)}</h2>
       <p class="small muted">${mdw(x.shown)} · ${when}${x.done ? ' · <span class="pill good">✓ 完了</span>' : ''}</p>
-      ${x.moved ? `<p class="small faint">${x.carry ? '前の週から持ち越し' : '移動済み'}。元は ${orig}</p>` : ''}
+      ${x.moved ? `<p class="small faint">${x.carry ? '貯めたコマから入れたもの' : '移動済み'}。元は ${orig}</p>` : ''}
       <p>${x.p.type === 'lecture' ? '<span class="muted">講義（参考として表示）</span>' : esc(x.text)}${u.k != null ? `<br><span class="small faint">90分のコマの ${u.k + 1}/${u.n} つ目（25分。終わったら5分休憩）</span>` : ''}${x.flex && x.a == null ? '<br><span class="small faint">空いている時間にドラッグして置いてください</span>' : ''}</p>
       ${rng.length ? `<div class="field"><span>この週の範囲</span>${rng.map(([j, r]) => `<div class="rg"><span class="dot" style="background:${color(SUBJ[j])}"></span><span>${rng.length > 1 ? `<b>${esc(SUBJ[j])}</b>　` : ''}${esc(r)}</span></div>`).join('')}</div>` : ''}
       <div class="dlg-actions">
-        ${x.moved ? `<button class="btn ghost" data-dlg="unmove" type="button">${x.carry ? '持ち越しをやめる' : '元の時間に戻す'}</button>` : ''}
-        ${study && !x.done && x.hours && weekOf(x.shown) < N ? '<button class="btn ghost" data-dlg="carry" type="button">次の週へ持ち越す</button>' : ''}<span class="spacer"></span>
+        ${x.moved && !x.carry ? '<button class="btn ghost" data-dlg="unmove" type="button">元の時間に戻す</button>' : ''}
+        ${study && !x.done && x.hours ? '<button class="btn ghost" data-dlg="stock" type="button">貯めたコマへ</button>' : ''}<span class="spacer"></span>
         <button class="btn" data-dlg="cancel" type="button">閉じる</button>
         ${study ? `<button class="btn${x.done ? '' : ' primary'}" data-dlg="toggle" type="button">${x.done ? '未完了に戻す' : `終わった${x.hours ? `（＋${fmtGain(x.hours)}）` : ''}`}</button>` : ''}
       </div>`, act => {
-      if (act === 'carry') { carryOver(x); save(); render(); toast(`${mdw(addDays(x.shown, 7))}の「終日」の段へ持ち越しました`); return; }
+      if (act === 'stock') { stockIt(x); save(); render(); toast('「貯めたコマ」に入れました'); return; }
       if (act === 'unmove') {
         delete S.moves[moveKey(key, uid)];
         if (u.k != null) delete S.moves[moveKey(key, s.i)];   // 分ける前の動かし方も消す
@@ -643,6 +727,7 @@
         <div class="s">${mdw(examD())}${left > 0 ? ` · あと約${Math.round(left / 7)}週` : ''}</div>
       </div>
       ${nowCard}
+      ${stockBtn(' side')}
       <div class="card side">
         <div class="k"><span>${isT ? '今日' : 'この日'}の勉強</span></div>
         <div class="ringwrap">${ring(planH ? doneH / planH : 0)}<div class="ring-txt"><b class="num">${fmtH(doneH)}</b><small>/ ${fmtH(planH)}h</small></div></div>
@@ -832,6 +917,7 @@
       S.gsync.cerr = `${e.message || e}。スクリプトを最新にしてください`;
     }
     persist(); updateSyncNote();
+    if (!cloudTried) { cloudTried = true; if (!$dlg.open && !drag && sweepStock()) render(); }
     gcalSchedule();
   }
   function cloudPushSoon() {
@@ -1662,7 +1748,7 @@
         ${next ? `<p class="fin-next">${next.a - nowMin <= 5 ? '5分休憩' : '休憩'} → 次は <b>${esc(evName(next))}</b>（<span class="num">${hm(next.a)}〜</span>）<br>あと <b class="num" data-cd="${atMin(t, next.a)}">${fmtLeft(atMin(t, next.a) - Date.now())}</b></p>` : '<p class="fin-next">今日のコマはこれで最後です</p>'}
         <div class="fin-btns">
           <button class="btn fin-later" type="button" data-fin="close">やってない</button>
-          ${x.hours && weekOf(x.shown) < N ? '<button class="btn fin-carry" type="button" data-fin="carry">次週に持ち越し</button>' : ''}
+          ${x.hours ? '<button class="btn fin-carry" type="button" data-fin="stock">貯めたコマへ</button>' : ''}
           <button class="btn primary" type="button" data-fin="done">終わった（＋${fmtGain(x.hours)}）</button>
         </div>
       </div>`;
@@ -1687,8 +1773,8 @@
       if (b.dataset.fin === 'done') {
         if (!isDone(x.key, x.u)) toggleCheck(x.key, x.uid);
         render(); toast(`記録しました（＋${fmtGain(x.hours)}）`);
-      } else if (b.dataset.fin === 'carry') {
-        carryOver(x); save(); render(); toast(`${mdw(addDays(x.shown, 7))}の「終日」の段へ持ち越しました`);
+      } else if (b.dataset.fin === 'stock') {
+        stockIt(x); save(); render(); toast('「貯めたコマ」に入れました');
       }
       close();
     });
@@ -2328,11 +2414,12 @@
   function openSettings() {
     const st = S.settings;
     const editedN = Object.values(S.ov).reduce((n, m) => n + Object.keys(m).length, 0);
-    const movesN = Object.keys(S.moves).length;
+    const isPlace = m => !m.stock && !m.drop;   // 貯めたコマ・消したコマは「移動」に数えない（元に戻すでも消さない）
+    const movesN = Object.values(S.moves).filter(isPlace).length;
     // いま表示している週の、動かしたコマ（持ち越しは除く。持ち越しはコマの画面の「持ち越しをやめる」で戻す）
     const wkDays = ui.day ? weekDaysOf(parse(ui.day)) : (ui.calDays && ui.calDays.length === 7 ? ui.calDays : weekDaysOf(today()));
     const wkKeys = new Set(wkDays.map(ymd));
-    const wkMoves = Object.keys(S.moves).filter(k => wkKeys.has(k.split('|')[0]) && !S.moves[k].carry);
+    const wkMoves = Object.keys(S.moves).filter(k => wkKeys.has(k.split('|')[0]) && !S.moves[k].carry && isPlace(S.moves[k]));
     openDlg(`<h2 class="sticky-head">設定<button class="btn ghost small" data-dlg="cancel" type="button" aria-label="閉じる">✕</button></h2>
       <div class="row2">
         <label class="field"><span>学習開始日</span><input name="start" type="date" value="${esc(st.start)}" required></label>
@@ -2447,7 +2534,7 @@
       }
       if (act === 'reset-moves') {
         if (!confirm('カレンダーで動かしたコマを、すべて時間割どおりの位置に戻します。')) return false;
-        S.moves = {}; save(); render(); toast('元に戻しました'); return;
+        Object.keys(S.moves).forEach(k => { if (isPlace(S.moves[k])) delete S.moves[k]; }); save(); render(); toast('元に戻しました'); return;
       }
       if (act === 'wipe') {
         if (!confirm(`勉強時間、チェック、メモ、編集、カレンダーの移動をすべて消します。${gcalOn() ? 'Googleに保管している記録も消えます。' : ''}元に戻せません。先に書き出しておくと安全です。`)) return false;
@@ -2570,30 +2657,23 @@
         render(); toast(on ? `記録しました（＋${fmtGain(unitHours(uid))}）` : '未完了に戻しました'); break;
       }
       case 'sel-clear': ui.sel.clear(); render(); break;
-      case 'sel-done': case 'sel-carry': case 'sel-reset': {
+      case 'sel-done': case 'sel-stock': case 'sel-reset': {
         const list = selectedEvs();
         let n = 0, h = 0;
         list.forEach(x => {
           if (a === 'sel-done' && !x.done) { toggleCheck(x.key, x.uid); n++; h += x.hours; }
-          if (a === 'sel-carry' && !x.done && x.hours && weekOf(x.shown) < N) { carryOver(x); n++; }
+          if (a === 'sel-stock' && !x.done && x.hours) { stockIt(x); n++; }
           if (a === 'sel-reset' && S.moves[moveKey(x.key, x.uid)]) { delete S.moves[moveKey(x.key, x.uid)]; n++; }
         });
         ui.sel.clear(); save(); render();
-        toast(!n ? '変えられるコマがありませんでした' : a === 'sel-done' ? `${n}件を「終わった」にしました（＋${fmtGain(h)}）` : a === 'sel-carry' ? `${n}件を次の週へ持ち越しました` : `${n}件を元の時間に戻しました`);
+        toast(!n ? '変えられるコマがありませんでした' : a === 'sel-done' ? `${n}件を「終わった」にしました（＋${fmtGain(h)}）` : a === 'sel-stock' ? `${n}件を「貯めたコマ」に入れました` : `${n}件を元の時間に戻しました`);
         break;
       }
       case 'adtoggle': ui.adOpen = !ui.adOpen; render(); break;
-      case 'carry-week': {
-        const days = ui.calDays || [];
-        const list = weekEvents(days).filter(x => carryable(x, days));
-        if (!list.length) break;
-        list.forEach(carryOver);
-        save(); render();
-        toast(`${list.length}件を次の週の「終日」の段へ持ち越しました`); break;
-      }
+      case 'stock': openStock(); break;
       case 'unmove-week': {
         const keys = new Set((ui.calDays || []).map(ymd));
-        Object.keys(S.moves).forEach(k => { if (keys.has(k.split('|')[0])) delete S.moves[k]; });
+        Object.keys(S.moves).forEach(k => { if (keys.has(k.split('|')[0]) && !S.moves[k].stock && !S.moves[k].drop) delete S.moves[k]; });
         save(); render(); toast('この週の移動を元に戻しました'); break;
       }
       case 'openweek': ui.week = +el.dataset.w || null; ui.tab = 'week'; ui.edit = false; render(); window.scrollTo(0, 0); break;
