@@ -112,7 +112,18 @@ function doPost(e) {
   }
 
   const cal = getCalendar_();
-  if (req.ping) return out_({ ok: true, calendar: cal.getName(), version: 9 });
+  if (req.ping) return out_({ ok: true, calendar: cal.getName(), version: 10 });
+
+  // 送り先のカレンダーを切り替える（cid の予定の数を数えて返す。apply が true なら切り替える）
+  if (req.op === 'usecal') {
+    const c = CalendarApp.getCalendarById(String(req.cid || ''));
+    if (!c) return out_({ ok: false, error: 'そのカレンダーが見つかりません' });
+    const from = new Date(), to = new Date(Date.now() + 21 * 86400000);
+    const evs = c.getEvents(from, to);
+    const res = { ok: true, current: cal.getId() === c.getId(), name: c.getName(), events: evs.length, tagged: evs.filter(ev => ev.getTag(TAG)).length };
+    if (req.apply) PropertiesService.getScriptProperties().setProperty('CAL_ID', c.getId());
+    return out_(res);
+  }
 
   if (req.op === 'cals') {
     const cals = CalendarApp.getAllCalendars()

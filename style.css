@@ -711,3 +711,6 @@ body.bar-hidden .selbar { bottom: calc(env(safe-area-inset-bottom) + 14px); }
 .stk-tx b { font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; }
 .stk-tx small { font-size: 11.5px; color: var(--faint); }
 .stk-x { min-width: 34px; padding-left: 0; padding-right: 0; }
+.stk-gx { justify-content: flex-end; margin: 6px 0 2px; }
+.stk-all { justify-content: center; margin-top: 14px; }
+.stk-gx .btn, .stk-all .btn { color: var(--now); }

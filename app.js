@@ -200,7 +200,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v97';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v98';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -395,10 +395,12 @@
         <ul>${g.items.map(x => { const mk = moveKey(x.key, x.uid), tk = evTask(x);
           return `<li><div class="stk-tx"><b>${esc(tk || evName(x))}${x.u.k != null ? ` ${'①②③④'[x.u.k]}` : x.u.extra ? '（追加）' : ''}</b><small>元は ${mdw(x.date)}・${fmtGain(x.hours)}</small></div>
             <button class="btn small primary" type="button" data-dlg="put:${esc(mk)}">入れる</button>
-            <button class="btn ghost small stk-x" type="button" data-dlg="drop:${esc(mk)}" aria-label="${esc(tk || evName(x))}を消す">✕</button></li>`; }).join('')}</ul></details>`).join('');
+            <button class="btn ghost small stk-x" type="button" data-dlg="drop:${esc(mk)}" aria-label="${esc(tk || evName(x))}を消す">✕</button></li>`; }).join('')}</ul>
+        <div class="btns stk-gx"><button class="btn ghost small" type="button" data-dlg="dropg:${esc(g.name)}">${esc(g.name)}の${g.items.length}コマをまとめて消す</button></div></details>`).join('');
     const html = `<h2 class="sticky-head">貯めたコマ<small class="num">${list.length}コマ・${fmtH(sum)}h</small><button class="btn ghost small" data-dlg="cancel" type="button" aria-label="閉じる">✕</button></h2>
       <p class="small muted">その週に終わらなかったコマは、日曜の夜（月曜0時）に自動でここへ入ります。やる日を選んで「入れる」を押すと、その日の「終日」の段に入ります（あとは好きな時間へドラッグ）。</p>
-      ${list.length ? `<div class="field"><span>入れる日</span><div class="chips stk-days" role="group" aria-label="入れる日">${chips}</div></div>${rows}`
+      ${list.length ? `<div class="field"><span>入れる日</span><div class="chips stk-days" role="group" aria-label="入れる日">${chips}</div></div>${rows}
+        <div class="btns stk-all"><button class="btn ghost small" type="button" data-dlg="dropall:">全部消して、空にする</button></div>`
         : '<div class="empty-note">いまは空です。終わらなかったコマは、週が終わるとここに入ります。</div>'}`;
     const handler = act => {
       $form.querySelectorAll('details.stk-g').forEach(d => { if (d.open) ui.stockOpen.add(d.dataset.g); else ui.stockOpen.delete(d.dataset.g); });
@@ -413,6 +415,14 @@
         if (!confirm('このコマを消します（やらないことにします）。よろしいですか？')) return false;
         S.moves[v] = { drop: true };
         save(); render(); openStock(); toast('消しました'); return false;
+      }
+      if (op === 'dropg' || op === 'dropall') {
+        const targets = list.filter(x => op === 'dropall' || (x.idxs.length ? SUBJ[x.idxs[0]] : OTHER) === v);
+        if (!targets.length) return false;
+        const what = op === 'dropall' ? `貯めたコマ${targets.length}コマを全部` : `${v}の${targets.length}コマを`;
+        if (!confirm(`${what}消します（やらないことにします）。よろしいですか？`)) return false;
+        targets.forEach(x => { S.moves[moveKey(x.key, x.uid)] = { drop: true }; });
+        save(); render(); openStock(); toast(`${targets.length}コマを消しました`); return false;
       }
       return undefined;
     };
