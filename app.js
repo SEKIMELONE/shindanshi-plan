@@ -200,18 +200,28 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v98';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v99';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
   const pomoOn = () => S.settings.pomo !== false;
-  // 毎日の財務・会計の計算1問（15分）を置く時間。'' なら時間を決めず「終日」の段に出す
-  const DAILY_TIMES = [['8:20', '朝 8:20〜'], ['12:45', '昼休み 12:45〜'], ['18:00', '夕方 18:00〜'], ['22:00', '夜 22:00〜'], ['', '時間を決めない']];
-  const dailyAt = we => we
-    ? (S.settings.dailyAtWE ?? '22:00')   // 土日は昼休みがないので、平日とは別の時間
-    : (S.settings.dailyAt === '12:15' ? '12:45' : (S.settings.dailyAt ?? '12:45'));   // 昼休みは 12:45〜 に変更（前の設定・保管分も置き換え）
+  // 毎日の財務・会計の計算1問（15分）を置く時間。'' なら時間を決めず「終日」の段に出す。'-' はやらない
+  const DAILY_TIMES = [['8:20', '朝 8:20〜'], ['18:00', '夕方 18:00〜'], ['22:00', '夜 22:00〜'], ['', '時間を決めない'], ['-', 'やらない（ほかのコマで補う）']];
+  const DAILY_OFF_FROM = '2026-12-10';   // 平日の昼の1問をやめた日。これより前の日は元のまま（12:45）出す
+  const dailyAt = we => {
+    if (we) return S.settings.dailyAtWE ?? '22:00';   // 土日は昼休みがないので、平日とは別の時間
+    const v = S.settings.dailyAt;
+    return v == null || v === '12:15' || v === '12:45' ? '-' : v;   // 昼休みの1問は続かなかったのでやめた（前の設定・保管分も置き換え）
+  };
+  // 帰省・期末など「1問だけ」が最低ラインの週は、やらない設定でも時間を決めずに出す
+  const DAILY_KEEP = ['年末年始', '期末試験', '帰省・教習'];
+  // 戻り値：分（その時間に置く）／null（時間を決めない）／undefined（出さない）
   const dailyMin = d => {
-    const t = dailyAt(d.getDay() % 6 === 0);
+    let t = dailyAt(d.getDay() % 6 === 0);
+    if (t === '-') {
+      if (ymd(d) < DAILY_OFF_FROM) t = d.getDay() % 6 === 0 ? '22:00' : '12:45';
+      else return DAILY_KEEP.includes(pattern(weekOf(d))) ? null : undefined;
+    }
     if (!t) return null;
     const [h, m] = t.split(':').map(Number);
     return h * 60 + m;
@@ -226,6 +236,7 @@
       if (s.day !== '毎日' && s.day !== dc) return;
       const text = ttCell(s.i, pi);
       if (!text) return;
+      if (s.day === '毎日' && dailyMin(d) === undefined) return;   // やらない設定
       if (s.day === '毎日' && dailyMin(d) != null) {   // 毎日の財務1問（15分）は決めた時間に置く
         out.push({ uid: String(s.i), s, a0: dailyMin(d), dur: 15, hours: s.hours });
       } else if (pomoOn() && s.a != null && parseTask(text).type === 'study') {
