@@ -11,7 +11,7 @@
   // ---------- 保存データ ----------
   function blank() {
     return { v: 1, settings: { start: PLAN.start, exam: PLAN.exam, theme: 'auto', pomo: true, dailyAt: '12:45', gcal: { url: '', token: '', lectures: false, color: '9', read: [], hideLect: true, span: 'sem' } },
-      weeks: {}, checks: {}, moves: {}, swept: 0, gsync: { hash: {}, last: 0, err: '', clast: 0, cerr: '' }, updatedAt: 0,
+      weeks: {}, checks: {}, moves: {}, swept: 0, purged: '', gsync: { hash: {}, last: 0, err: '', clast: 0, cerr: '' }, updatedAt: 0,
       ov: { plan: {}, target: {}, pattern: {}, tt: {}, gantt: {} } };
   }
   function normalize(s) {
@@ -27,6 +27,7 @@
       checks: s.checks || {},
       moves: s.moves || {},
       swept: Number(s.swept) || 0,   // 貯めたコマへ振り分け済みの週（この週までは終わっている）
+      purged: String(s.purged || ''),   // この日より前のやっていないコマを消し済み
       ov: { plan: ov.plan || {}, target: ov.target || {}, pattern: ov.pattern || {}, tt: ov.tt || {}, gantt: ov.gantt || {} },
     };
   }
@@ -200,7 +201,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v99';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v100';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -348,6 +349,33 @@
   let cloudTried = false;   // ネットの記録を読みに行ったあとで振り分ける（古い記録で振り分けて、新しい記録を上書きしないため）
   function sweepStock() {
     if (gcalOn() && !cloudTried) return 0;
+    return sweepWeeks() + purgeOld();
+  }
+  // 計画を組み直した日（2026-12-08）より前の、やっていない勉強のコマを一度だけ消す（貯めたコマの中身も）。
+  // 組み直した計画は「どこまで進んだか」で作ったので、前の時間の枠はもうやらない
+  const PURGE_BEFORE = '2026-12-08';
+  function purgeOld() {
+    if (S.purged >= PURGE_BEFORE) return 0;
+    let n = 0;
+    for (const mk in S.moves) {
+      const m = S.moves[mk];
+      if (m && m.stock && mk.slice(0, 10) < PURGE_BEFORE) { S.moves[mk] = { drop: true }; n++; }
+    }
+    const last = Math.min(N, rawWeek(addDays(parse(PURGE_BEFORE), -1)));
+    for (let w = 1; w <= last; w++) {
+      const days = Array.from({ length: 7 }, (_, k) => addDays(weekStart(w), k));
+      weekEvents(days).forEach(x => {
+        if (x.col < 0 || x.col >= 7 || ymd(x.shown) >= PURGE_BEFORE) return;
+        if (x.p.type !== 'study' || x.done) return;
+        S.moves[moveKey(x.key, x.uid)] = { drop: true };
+        n++;
+      });
+    }
+    S.purged = PURGE_BEFORE; save();
+    if (n) setTimeout(() => toast(`計画を組み直す前（12/7まで）のやっていないコマ${n}コマを消しました`), 900);
+    return n;
+  }
+  function sweepWeeks() {
     const to = Math.min(N, rawWeek(today()) - 1);   // 終わった週（今週の前の週）まで
     if ((S.swept || 0) >= to) return 0;
     let n = 0;
