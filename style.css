@@ -698,6 +698,8 @@ body.bar-hidden .selbar { bottom: calc(env(safe-area-inset-bottom) + 14px); }
 #dlg-form .sticky-head small { flex: 1; font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 8px; }
 .stk-days { margin: 0; padding: 2px 0 6px; flex-wrap: wrap; overflow: visible; }
 .stk-days .chip small { font-size: 11px; opacity: .75; }
+.stk-days .chip:disabled { opacity: .35; cursor: default; }
+.field > span small.faint { font-weight: 500; margin-left: 4px; }
 .stk-g { margin-top: 8px; }
 .stk-g summary { display: flex; align-items: center; gap: 8px; padding: 10px 4px; font-size: 14.5px; font-weight: 700; cursor: pointer; list-style: none; }
 .stk-g summary::-webkit-details-marker { display: none; }
