@@ -201,7 +201,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v103';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v104';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -270,15 +270,16 @@
     return list;
   }
   // 追加コマを置く空き時間。第12週（12/21〜）から、時間を決めて置く（それより前の週は「終日」の段のまま。本人が手で置いたため）
-  // 日・土・月・水・金・火・木の順に、1日1つの空いている時限（4限→3限→5限→2限→1限）を選び、25分ずつ3つまで入れる
+  // 勉強のコマが少ない日から（同じなら日・土・月・水・金・火・木の順に）、1日1つの空いている時限（4限→3限→5限→2限→1限）を選び、25分ずつ3つまで入れる
   const EXTRA_PLACE_FROM = 12;
   const PERIOD_STARTS = [['4限', 14 * 60 + 40], ['3限', 13 * 60], ['5限', 16 * 60 + 20], ['2限', 10 * 60 + 30], ['1限', 8 * 60 + 50]];
   function extraSpots(days) {
     const order = [0, 6, 1, 3, 5, 2, 4], out = [];
-    for (const dow of order) {
-      const d = days.find(x => x.getDay() === dow);
-      if (!d) continue;
-      const busy = baseUnits(d).filter(u => u.a0 != null && u.s.day !== '毎日').map(u => [u.a0, u.a0 + (u.dur || 0)]);
+    const info = days.map(d => { const us = baseUnits(d).filter(u => u.a0 != null && u.s.day !== '毎日');
+      return { d, us, study: us.filter(u => u.k != null).length }; })
+      .sort((p, q) => p.study - q.study || order.indexOf(p.d.getDay()) - order.indexOf(q.d.getDay()));
+    for (const { d, us } of info) {
+      const busy = us.map(u => [u.a0, u.a0 + (u.dur || 0)]);
       const hit = PERIOD_STARTS.find(([, a]) => !busy.some(([p, q]) => p < a + 90 && a < q));
       if (hit) for (let k = 0; k < 3; k++) out.push({ d, a: hit[1] + k * (POMO + BREAK) });
     }
@@ -314,7 +315,8 @@
     const p = parseTask(text);
     const idxs = p.type === 'study' ? subjectsFor(p.subj, w) : [];
     const subjName = isMeta(p.subj) && idxs.length ? idxs.map(i => SUBJ[i]).join('・') : p.subj;
-    const short = p.type === 'lecture' ? p.task : idxs.length ? idxs.map(i => SHORT[SUBJ[i]]).join('・') : (p.subj || p.task);
+    // コマの短い名前は1科目だけ（過去問のコマは、範囲の科目を並べず「過去問」）
+    const short = p.type === 'lecture' ? p.task : p.subj && p.subj.startsWith('過去問') ? '過去問' : idxs.length ? idxs.map(i => SHORT[SUBJ[i]]).join('・') : (p.subj || p.task);
     const task = p.type === 'study' && !p.task.startsWith(subjName) ? p.task : '';
     const c = p.type === 'study' ? (idxs.length ? color(SUBJ[idxs[0]]) : color(OTHER)) : '';
     const key = ymd(date);
