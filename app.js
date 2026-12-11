@@ -201,7 +201,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v102';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v103';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -2223,10 +2223,10 @@
       const ph = W(n).phase;
       const head = ph !== lastPhase ? `<li class="phase">${esc(ph)}</li>` : '';
       lastPhase = ph;
-      const subj = SUBJ.slice(0, STUDY_N).filter((_, i) => range(n, i)).map(x => x.replace('・会計', '').replace('・政策', '').replace('システム', ''));
+      const subj = SUBJ.slice(0, STUDY_N).filter((_, i) => range(n, i));   // 科目名はそのまま（「財務・会計」の「・」と紛れないよう、区切りは「、」）
       return `${head}<li class="${cls}"><button data-action="goweek" data-w="${n}">
         <span class="wn num">${n}</span>
-        <span style="min-width:0"><span class="ph">${md(weekStart(n))}〜${md(weekEnd(n))}${n === cur ? ' <span class="pill accent">今週</span>' : ''}${examWeek() === n ? ' <span class="pill now">試験</span>' : ''}</span><span class="dt">${subj.length ? esc(subj.join('・')) : esc(range(n, 7) || '—')}</span></span>
+        <span style="min-width:0"><span class="ph">${md(weekStart(n))}〜${md(weekEnd(n))}${n === cur ? ' <span class="pill accent">今週</span>' : ''}${examWeek() === n ? ' <span class="pill now">試験</span>' : ''}</span><span class="dt">${subj.length ? subj.map(x => `<span class="nw">${esc(x)}</span>`).join('、') : esc(range(n, 7) || '—')}</span></span>
         <span class="hr num">${d ? '<span class="ok">✓</span> ' : ''}${a > 0 ? fmtH(a) : '–'} / ${fmtH(t)}h</span></button></li>`;
     }).join('');
 
