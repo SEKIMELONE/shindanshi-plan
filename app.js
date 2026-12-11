@@ -159,12 +159,13 @@
     const f = { cal: () => (ui.day ? renderDay() : renderCal()), week: renderWeek, timetable: renderTimetable, overview: renderOverview }[ui.tab];
     $view.classList.toggle('wide', ui.tab === 'cal');
     $view.innerHTML = f();
+    document.body.classList.toggle('on-day', ui.tab === 'cal' && !!ui.day);   // 1日の画面：見出しを上に残す（右上の設定ボタンも）
     fitEvents();
     if (ui.tab === 'cal' && ui.scrollNow) {
       // カレンダーを開いたら、今の時刻（なければ朝7時）が見える位置まで動かす
       ui.scrollNow = false;
       const el = $view.querySelector('.day-main .nowline, .cal-body .nowline'), body = $view.querySelector('.cal-body');
-      const head = $view.querySelector('.cal-sticky, .daystrip');
+      const head = $view.querySelector('.cal-sticky, .dayhdr');
       if (el) scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - innerHeight * 0.3));
       else if (body) scrollTo(0, Math.max(0, body.getBoundingClientRect().top + scrollY + (START_H - MIN_H) * hpx - (head ? head.offsetHeight : 0) - 8));
     }
@@ -178,7 +179,9 @@
 
   // 短いコマは1行にして上下の真ん中に置く。それでも入らない文字は出さない
   function fitEvents() {
-    if (!$view.clientWidth) return;   // 画面が隠れていて幅が0のときは測れないので、見えてからやり直す
+    if (!$view.clientWidth) return;
+    const hdr = $view.querySelector('.dayhdr');   // 1日の画面の見出しの高さ（右側のまとめをその下に止める）
+    if (hdr) document.documentElement.style.setProperty('--dayhdr-h', `${hdr.offsetHeight}px`);   // 画面が隠れていて幅が0のときは測れないので、見えてからやり直す
     $view.querySelectorAll('.cal-body .col .ev:not(.ghost):not(.draft)').forEach(el => {
       el.classList.remove('fit-1', 'fit-0', 'fit-notm', 'fit-clip');
       el.querySelectorAll('.clip-hide').forEach(x => x.classList.remove('clip-hide'));
@@ -224,7 +227,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v105';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v106';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -843,6 +846,7 @@
       ${note ? `<div class="card side note"><div class="k"><span>今週のメモ</span></div><div class="s">${esc(note)}</div></div>` : ''}`;
 
     return `
+      <div class="dayhdr">
       <div class="dayhead">
         <span class="dh-sp" aria-hidden="true"></span>
         <div class="mid"><b>${mdw(d)}</b><span class="sub">第${w}週 · ${esc(W(w).phase)}</span></div>
@@ -850,6 +854,7 @@
       </div>
       <div class="daystrip">
         <button class="navbtn" data-action="dayshift" data-v="-1" aria-label="前の日">‹</button>${strip}<button class="navbtn" data-action="dayshift" data-v="1" aria-label="次の日">›</button>
+      </div>
       </div>
       <div class="dayview">
         <div class="day-main">
@@ -1540,7 +1545,7 @@
     const el = $view.querySelector('.ev.draft');
     if (!el) return;
     const r = el.getBoundingClientRect();
-    const head = Math.max(60, (document.querySelector('.cal-sticky, .daystrip')?.getBoundingClientRect().bottom || 60));
+    const head = Math.max(60, (document.querySelector('.cal-sticky, .dayhdr')?.getBoundingClientRect().bottom || 60));
     const vh = window.visualViewport ? visualViewport.height : innerHeight;
     if (r.top >= head + 8 && r.top <= vh - 160) return;
     // なめらかにスクロールし、その間も吹き出しは予定について動く（scroll のたびに置き直す）
