@@ -165,9 +165,10 @@
       // カレンダーを開いたら、今の時刻（なければ朝7時）が見える位置まで動かす
       ui.scrollNow = false;
       const el = $view.querySelector('.day-main .nowline, .cal-body .nowline'), body = $view.querySelector('.cal-body');
-      const head = $view.querySelector('.cal-sticky, .dayhdr');
+      const head = $view.querySelector('.cal-sticky, .dayhdr'), pin = $view.querySelector('.wk-pin');
+      const headH = (head ? head.offsetHeight : 0) + (pin ? pin.offsetHeight : 0);
       if (el) scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - innerHeight * 0.3));
-      else if (body) scrollTo(0, Math.max(0, body.getBoundingClientRect().top + scrollY + (START_H - MIN_H) * hpx - (head ? head.offsetHeight : 0) - 8));
+      else if (body) scrollTo(0, Math.max(0, body.getBoundingClientRect().top + scrollY + (START_H - MIN_H) * hpx - headH - 8));
     }
     gcalSchedule();
     if (typeof placeSheet === 'function' && $sheet.open) placeSheet();
@@ -181,7 +182,9 @@
   function fitEvents() {
     if (!$view.clientWidth) return;
     const hdr = $view.querySelector('.dayhdr');   // 1日の画面の見出しの高さ（右側のまとめをその下に止める）
-    if (hdr) document.documentElement.style.setProperty('--dayhdr-h', `${hdr.offsetHeight}px`);   // 画面が隠れていて幅が0のときは測れないので、見えてからやり直す
+    if (hdr) document.documentElement.style.setProperty('--dayhdr-h', `${hdr.offsetHeight}px`);
+    const pin = $view.querySelector('.wk-pin');   // 週の画面で上に残す「貯めたコマ」の高さ（カレンダーの見出しをその下に止める）
+    if (pin) document.documentElement.style.setProperty('--wkpin-h', `${pin.offsetHeight}px`);   // 画面が隠れていて幅が0のときは測れないので、見えてからやり直す
     $view.querySelectorAll('.cal-body .col .ev:not(.ghost):not(.draft)').forEach(el => {
       el.classList.remove('fit-1', 'fit-0', 'fit-notm', 'fit-clip');
       el.querySelectorAll('.clip-hide').forEach(x => x.classList.remove('clip-hide'));
@@ -227,7 +230,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v106';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v107';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -655,7 +658,8 @@
         <div class="hours-row"><div class="bar${act >= tgt && tgt > 0 ? ' good' : ''}"><i style="width:${pct(act, tgt)}%"></i></div></div>
       </div>
       ${banners}
-      ${stockBtn()}
+      <div class="wk-area">
+      <div class="wk-pin">${stockBtn()}</div>
       <div class="cal" style="--hpx:${HOUR_PX}px">
         <div class="cal-sticky">
           <div class="cal-weekbar">
@@ -667,6 +671,7 @@
         </div>
         <div class="cal-row cal-allday"><div class="gutter">${adGutter}</div>${allday}</div>
         <div class="cal-row cal-body" style="height:${(MAX_H - MIN_H) * HOUR_PX}px"><div class="gutter">${hours.join('')}</div>${cols}</div>
+      </div>
       </div>
       <div class="section-h"><h2>この週の範囲</h2><button class="btn ghost small" data-action="openweek" data-w="${w}">週の詳細 ›</button></div>
       <div class="card flush">${ranges ? `<ul class="ranges">${ranges}</ul>` : '<div class="empty-note">この週の範囲はありません。</div>'}</div>${selBar()}${extOn() ? `<button class="fab" data-action="newev" aria-label="予定を追加"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` : ''}`;
@@ -1560,7 +1565,7 @@
       if (!el || !sheetOpen()) return;
       // シートは出てくる途中で動いているので、置き終わった位置で計算する
       const r = el.getBoundingClientRect(), top = (window.visualViewport ? visualViewport.height : innerHeight) - $sheet.offsetHeight;
-      const headH = 64 + (document.querySelector('.cal-sticky')?.getBoundingClientRect().height || 0);
+      const headH = 64 + (document.querySelector('.cal-sticky')?.getBoundingClientRect().height || 0) + (document.querySelector('.wk-pin')?.offsetHeight || 0);
       if (r.bottom > top - 12) scrollBy({ top: Math.min(r.bottom - top + 40, r.top - headH - 10), behavior: 'smooth' });
       else if (r.top < headH) scrollBy({ top: r.top - headH - 20, behavior: 'smooth' });
     });

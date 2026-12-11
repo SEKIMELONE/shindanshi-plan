@@ -736,3 +736,10 @@ button.dh .dn, .ds b { transition: transform .15s ease-out; }
 .dayhdr .daystrip { position: static; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; margin-bottom: 0; padding-bottom: 6px; }
 .dayhdr + .dayview { margin-top: 8px; }
 body.on-day .settings-btn { position: fixed; z-index: 7; }
+
+/* 週の画面：スクロールしても「貯めたコマ」から下（週の切り替え・曜日の列）を全部上に残す。カレンダーが終わったら離れる */
+.wk-pin { position: sticky; top: 0; z-index: 6; margin: 0 -16px; padding: calc(env(safe-area-inset-top) + 6px) 16px 6px;
+  background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.wk-pin .stock-btn { margin: 0; }
+.wk-area .cal { margin-top: 6px; }
+.wk-area .cal-sticky { top: var(--wkpin-h, 64px); }
