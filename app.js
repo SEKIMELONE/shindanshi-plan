@@ -201,7 +201,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v101';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v102';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -257,14 +257,32 @@
     let lost = 0;
     const days = Array.from({ length: 7 }, (_, k) => addDays(weekStart(w), k));
     if (pomoOn()) days.forEach(d => baseUnits(d).forEach(u => { if (u.k === 0) lost += (u.s.b - u.s.a) - u.n * POMO; }));
-    const n = Math.round(lost / POMO), list = [];
+    const n = DAILY_KEEP.includes(pattern(w)) ? 0 : Math.round(lost / POMO), list = [];   // 帰省・期末の週は足さない
+    const spots = w >= EXTRA_PLACE_FROM ? extraSpots(days) : [];
     for (let j = 0; j < n; j++) {
-      const d = days[j % 7];
-      list.push({ date: ymd(d), u: { uid: `p${j}`, extra: true, flex: true, text: EXTRA_TEXT, a0: null, dur: POMO, hours: POMO / 60,
-        s: { i: `p${j}`, day: DAYS[d.getDay()], period: '追加', time: '25分', a: null, b: null, hours: POMO / 60 } } });
+      const sp = spots[j];
+      const d = sp ? sp.d : days[j % 7];
+      const a0 = sp ? sp.a : null;
+      list.push({ date: ymd(d), u: { uid: `p${j}`, extra: true, flex: !sp, text: EXTRA_TEXT, a0, dur: POMO, hours: POMO / 60,
+        s: { i: `p${j}`, day: DAYS[d.getDay()], period: '追加', time: sp ? `${hm(a0)}〜${hm(a0 + POMO)}` : '25分', a: a0, b: a0 == null ? null : a0 + POMO, hours: POMO / 60 } } });
     }
     extraCache[w] = { ck, list };
     return list;
+  }
+  // 追加コマを置く空き時間。第12週（12/21〜）から、時間を決めて置く（それより前の週は「終日」の段のまま。本人が手で置いたため）
+  // 日・土・月・水・金・火・木の順に、1日1つの空いている時限（4限→3限→5限→2限→1限）を選び、25分ずつ3つまで入れる
+  const EXTRA_PLACE_FROM = 12;
+  const PERIOD_STARTS = [['4限', 14 * 60 + 40], ['3限', 13 * 60], ['5限', 16 * 60 + 20], ['2限', 10 * 60 + 30], ['1限', 8 * 60 + 50]];
+  function extraSpots(days) {
+    const order = [0, 6, 1, 3, 5, 2, 4], out = [];
+    for (const dow of order) {
+      const d = days.find(x => x.getDay() === dow);
+      if (!d) continue;
+      const busy = baseUnits(d).filter(u => u.a0 != null && u.s.day !== '毎日').map(u => [u.a0, u.a0 + (u.dur || 0)]);
+      const hit = PERIOD_STARTS.find(([, a]) => !busy.some(([p, q]) => p < a + 90 && a < q));
+      if (hit) for (let k = 0; k < 3; k++) out.push({ d, a: hit[1] + k * (POMO + BREAK) });
+    }
+    return out;
   }
   const unitsOf = d => baseUnits(d).concat(weekExtras(weekOf(d)).filter(x => x.date === ymd(d)).map(x => x.u));
   const findUnit = (key, uid) => unitsOf(parse(key)).find(u => u.uid === String(uid));
@@ -891,13 +909,14 @@
   }
   // 反映する期間。2セメ（後期）は学年暦で授業が 2/3（水）まで → その週（月〜日）の終わりまで
   const SEM_END = '2027-02-03';
-  const GCAL_SPANS = [['near', '今週と来週だけ'], ['sem', '2セメの終わりまで（2/7）'], ['all', '計画の最後まで（試験まで）']];
+  const GCAL_SPANS = [['near', '今週と来週だけ'], ['sem', '3月の終わりまで（春休みの終わり）'], ['all', '計画の最後まで（試験まで）']];
+  const SPRING_END = '2027-03-31';   // 「3月の終わりまで」で送る最後の日（前は後期の授業の終わりまでだった）
   const PER_RUN = 2;                     // 1回に送るのは2週まで（Google の作成回数の制限を避ける。25分コマで1週40件ほど）
   let gMore = 0, gLeft = 0;
 
   function gcalWeeks() {
     const cur = weekOf(today()), span = S.settings.gcal.span || 'sem';
-    const end = span === 'all' ? N : span === 'near' ? Math.min(N, cur + 1) : Math.max(Math.min(N, cur + 1), weekOf(parse(SEM_END)));
+    const end = span === 'all' ? N : span === 'near' ? Math.min(N, cur + 1) : Math.max(Math.min(N, cur + 1), weekOf(parse(SPRING_END)));
     const ws = [];
     if (ui.tab === 'cal' && ui.calDays) ws.push(weekOf(ui.calDays[0]));   // 見ている週を先に
     for (let w = cur; w <= end; w++) if (!ws.includes(w)) ws.push(w);
