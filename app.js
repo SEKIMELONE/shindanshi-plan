@@ -161,6 +161,7 @@
     $view.innerHTML = f();
     document.body.classList.toggle('on-day', ui.tab === 'cal' && !!ui.day);   // 1日の画面：見出しを上に残す（右上の設定ボタンも）
     fitEvents();
+    markStuck();
     if (ui.tab === 'cal' && ui.scrollNow) {
       // カレンダーを開いたら、今の時刻（なければ朝7時）が見える位置まで動かす
       ui.scrollNow = false;
@@ -216,6 +217,14 @@
       if (over()) el.classList.replace('fit-1', 'fit-0');
     });
   }
+  // 週の画面：カレンダーの見出しが上に止まっている間は、カードの上の線が流れて消えるので見出しに線を引く
+  function markStuck() {
+    const cs = $view.querySelector('.wk-area .cal-sticky');
+    if (!cs) return;
+    const pin = $view.querySelector('.wk-pin');
+    cs.classList.toggle('stuck', cs.parentElement.getBoundingClientRect().top < (pin ? pin.getBoundingClientRect().bottom : 0) - 0.5);
+  }
+  addEventListener('scroll', markStuck, { passive: true });
   let fitTimer = 0;
   new ResizeObserver(() => { clearTimeout(fitTimer); fitTimer = setTimeout(fitEvents, 150); }).observe($view);
   if (document.fonts) document.fonts.addEventListener('loadingdone', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitEvents, 50); });   // 文字の形が変わったら測り直す
@@ -230,7 +239,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v107';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v108';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------

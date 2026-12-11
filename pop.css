@@ -271,3 +271,4 @@
 [data-design="pop"] .stock-btn.empty { background: var(--surface); border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
 [data-design="pop"] .stk-g ul { border: 2px solid var(--ink); border-left: 6px solid var(--c); }
 [data-design="pop"] .dayhdr .daystrip { background: none; }
+[data-design="pop"] .wk-area .cal-sticky.stuck { box-shadow: inset 0 2px 0 var(--ink); }
