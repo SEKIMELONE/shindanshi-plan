@@ -180,8 +180,30 @@
   function fitEvents() {
     if (!$view.clientWidth) return;   // 画面が隠れていて幅が0のときは測れないので、見えてからやり直す
     $view.querySelectorAll('.cal-body .col .ev:not(.ghost):not(.draft)').forEach(el => {
-      el.classList.remove('fit-1', 'fit-0', 'fit-notm');
+      el.classList.remove('fit-1', 'fit-0', 'fit-notm', 'fit-clip');
+      el.querySelectorAll('.clip-hide').forEach(x => x.classList.remove('clip-hide'));
+      el.querySelectorAll(':scope > :is(span, small)').forEach(x => x.style.removeProperty('-webkit-line-clamp'));
       if (el.scrollHeight <= el.clientHeight + 1) return;
+      // 入りきらないときは、中身（2行目から）を入るだけの行数で折り返して出す。1行も入らないときだけ中身を消す
+      const parts = [...el.querySelectorAll(':scope > :is(span, small)')];
+      if (parts.length) {
+        el.classList.add('fit-clip');
+        const cs = getComputedStyle(el);
+        const gap = parseFloat(cs.rowGap) || 0;
+        let room = el.clientHeight - (parseFloat(cs.paddingBottom) || 0) - parts[0].offsetTop;
+        let shown = 0;
+        parts.forEach(x => {
+          const ps = getComputedStyle(x);
+          const lh = parseFloat(ps.lineHeight) || (parseFloat(ps.fontSize) || 10.5) * 1.3;
+          const lines = Math.floor((room + 1) / lh);
+          if (lines >= 1) { x.style.setProperty('-webkit-line-clamp', String(lines)); room -= lines * lh + gap; shown++; }
+          else { x.classList.add('clip-hide'); room = 0; }
+        });
+        if (shown && el.scrollHeight <= el.clientHeight + 1) return;
+        el.classList.remove('fit-clip');
+        el.querySelectorAll('.clip-hide').forEach(x => x.classList.remove('clip-hide'));
+        parts.forEach(x => x.style.removeProperty('-webkit-line-clamp'));
+      }
       el.classList.add('fit-1');
       const b = el.querySelector('b'), over = () => !b || b.scrollWidth > b.clientWidth + 1 || b.offsetHeight > el.clientHeight + 1;
       if (over() && el.querySelector('.tm')) el.classList.add('fit-notm');   // 時刻を消せば教科が入るなら、時刻のほうを消す
@@ -190,6 +212,7 @@
   }
   let fitTimer = 0;
   new ResizeObserver(() => { clearTimeout(fitTimer); fitTimer = setTimeout(fitEvents, 150); }).observe($view);
+  if (document.fonts) document.fonts.addEventListener('loadingdone', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitEvents, 50); });   // 文字の形が変わったら測り直す
 
   // ---------- カレンダー（メイン画面） ----------
   const SHORT = { '財務・会計': '財務', '経済学': '経済', '企業経営理論': '企業', '運営管理': '運営', '経営情報システム': '情報', '経営法務': '法務', '中小企業経営・政策': '中小' };
@@ -201,7 +224,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v104';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v105';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
