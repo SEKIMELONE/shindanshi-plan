@@ -239,7 +239,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v109';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v110';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -587,6 +587,30 @@
       ${movable ? `data-movable="1" data-dur="${x.flex ? (x.u.dur || POMO) : x.a == null ? 0 : x.b - x.a}" data-allday="${x.a == null ? 1 : 0}"${x.flex ? ' data-flex="1"' : ''}` : ''} aria-label="${esc(label)}">${inner}</button>`;
   }
 
+  // 臨時のお知らせ：帰省前（12/27）までに最低限終わらせること。期限を過ぎたら自動で出なくなる
+  const TEMP_GOAL = {
+    until: '2026-12-27', split: '2026-12-21',
+    title: '帰省前（12/27）までに最低限',
+    items: [
+      { s: '経済学', t: 'マクロを最後まで', a: 'IS-LMのやり直し・財政金融政策・AD-AS・失業・インフレ', b: '国際マクロ・景気循環・経済成長' },
+      { s: '企業経営理論', t: 'マーケティングで1周目を終える', a: '基本・消費者行動 → 製品・価格 → 流通・プロモーション', b: '' },
+      { s: '財務・会計', t: 'デリバティブ・リスク管理で1周目を終える', a: '', b: '' },
+      { s: OTHER, t: '運営管理の問題集を買う', a: '', b: '' },
+    ],
+    note: '遅れたら、12/21の週の「1周目の△と×」は1月に回してよい（上の新しい範囲を先に）',
+  };
+  function goalHtml(mode) {
+    const t = ymd(today()), g = TEMP_GOAL;
+    if (t > g.until) return '';
+    const late = t >= g.split;
+    const li = g.items.map(x => { const now = late ? x.b : x.a;
+      return `<li style="--c:${color(x.s)}"><b>${x.s === OTHER ? '' : `${esc(x.s)}：`}${esc(x.t)}</b>${now ? `<small>今週：${esc(now)}</small>` : ''}</li>`; }).join('');
+    const body = `<ul class="goal-list">${li}</ul><p class="goal-note">${esc(g.note)}</p>`;
+    return mode === 'side'
+      ? `<div class="card side goal"><div class="k"><span>${esc(g.title)}</span></div>${body}</div>`
+      : `<div class="banner goal"><div><b>${esc(g.title)}</b>${body}</div></div>`;
+  }
+
   function renderCal() {
     const t = today(), cur = weekOf(t);
     const w = Math.max(1, Math.min(N, cur + ui.calOffset));
@@ -602,7 +626,7 @@
     const tgt = target(w), act = actual(w);
     const cumA = sumTo(actual, cur), cumT = sumTo(target, cur);
 
-    let banners = '';
+    let banners = goalHtml('banner');
     if (examWeek() === w) banners += `<div class="banner exam"><b>今週は1次試験</b>　${mdw(examD())}・${mdw(addDays(examD(), 1))}</div>`;
     const note = range(w, 7);
     if (note) banners += `<div class="banner"><span><b>今週のメモ</b>　${esc(note)}</span></div>`;
@@ -857,7 +881,7 @@
         <div class="bar thin${act >= tgt && tgt > 0 ? ' good' : ''}"><i style="width:${pct(act, tgt)}%"></i></div>
         <div class="s">${act >= tgt ? '目標達成' : `あと ${fmtH(tgt - act)}h`}</div>
       </div>
-      ${note ? `<div class="card side note"><div class="k"><span>今週のメモ</span></div><div class="s">${esc(note)}</div></div>` : ''}`;
+      ${note ? `<div class="card side note"><div class="k"><span>今週のメモ</span></div><div class="s">${esc(note)}</div></div>` : ''}${goalHtml('side')}`;
 
     return `
       <div class="dayhdr">
