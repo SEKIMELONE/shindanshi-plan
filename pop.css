@@ -274,3 +274,6 @@
 [data-design="pop"] .wk-area .cal-sticky.stuck { box-shadow: inset 0 2px 0 var(--ink); }
 [data-design="pop"] .banner.goal { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 [data-design="pop"] .focus-bar { border: 2px solid var(--ink); border-radius: var(--radius); }
+[data-design="pop"] .fv-l { border: 2px solid var(--ink); box-shadow: var(--pop-sm); }
+[data-design="pop"] .focus-veil.before { border-bottom: 2px dashed var(--ink); }
+[data-design="pop"] .focus-veil.after { border-top: 2px dashed var(--ink); }
