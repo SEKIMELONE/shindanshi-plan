@@ -259,7 +259,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v111';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v112';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -492,8 +492,8 @@
   };
   function openStock() {
     const t = today(), tk0 = ymd(t);
-    // 入れる日は、いま開いている週の7日（過ぎた日は選べない）
-    const shown = ui.day ? weekDaysOf(parse(ui.day)) : (ui.calDays && ui.calDays.length ? weekDaysOf(ui.calDays[0]) : weekDaysOf(t));
+    // 入れる日は今週の7日だけ（過ぎた日は選べない）。先の週へ回して先送りしないため
+    const shown = weekDaysOf(t);
     const dayOpts = shown.map(d => ({ d, v: ymd(d), past: ymd(d) < tk0 }));
     const ok = dayOpts.filter(o => !o.past).map(o => o.v);
     if (!ok.includes(ui.stockDay)) ui.stockDay = ui.day && ok.includes(ui.day) ? ui.day : ok[0] || null;
@@ -513,7 +513,7 @@
     const wk = weekOf(shown[0]);
     const dayHead = `入れる日<small class="faint">（第${wk}週 ${md(shown[0])}〜${md(shown[6])}）</small>`;
     const dayField = ok.length ? `<div class="field"><span>${dayHead}</span><div class="chips stk-days" role="group" aria-label="入れる日">${chips}</div></div>`
-      : `<div class="field"><span>${dayHead}</span><p class="small muted">この週はもう過ぎています。カレンダーで今週かこの先の週を開いてから、ここを開いてください。</p></div>`;
+      : '';
     ui.stockOpen ||= new Set();
     const rows = groups.map(g => `<details class="stk-g" style="--c:${color(g.name)}" data-g="${esc(g.name)}"${ui.stockOpen.has(g.name) ? ' open' : ''}>
         <summary><span class="dot" style="background:${color(g.name)}"></span>${esc(g.name)}<small class="num">${g.items.length}コマ・${fmtH(g.items.reduce((a, x) => a + x.hours, 0))}h</small></summary>
@@ -523,7 +523,7 @@
             <button class="btn ghost small stk-x" type="button" data-dlg="drop:${esc(mk)}" aria-label="${esc(tk || evName(x))}を消す">✕</button></li>`; }).join('')}</ul>
         <div class="btns stk-gx"><button class="btn ghost small" type="button" data-dlg="dropg:${esc(g.name)}">${esc(g.name)}の${g.items.length}コマをまとめて消す</button></div></details>`).join('');
     const html = `<h2 class="sticky-head">貯めたコマ<small class="num">${list.length}コマ・${fmtH(sum)}h</small><button class="btn ghost small" data-dlg="cancel" type="button" aria-label="閉じる">✕</button></h2>
-      <p class="small muted">その週に終わらなかったコマは、日曜の夜（月曜0時）に自動でここへ入ります。いま開いている週の中からやる日を選んで「入れる」を押すと、その日の「終日」の段に入ります（あとは好きな時間へドラッグ）。</p>
+      <p class="small muted">その週に終わらなかったコマは、日曜の夜（月曜0時）に自動でここへ入ります。今週の中からやる日を選んで「入れる」を押すと、その日の「終日」の段に入ります（あとは好きな時間へドラッグ）。</p>
       ${list.length ? `${dayField}${rows}
         <div class="btns stk-all"><button class="btn ghost small" type="button" data-dlg="dropall:">全部消して、空にする</button></div>`
         : '<div class="empty-note">いまは空です。終わらなかったコマは、週が終わるとここに入ります。</div>'}`;
@@ -532,7 +532,7 @@
       const i = act.indexOf(':'), op = act.slice(0, i), v = act.slice(i + 1);
       if (op === 'sday') { ui.stockDay = v; openStock(); return false; }
       if (op === 'put' && S.moves[v] && S.moves[v].stock) {
-        if (!ui.stockDay) { toast('入れる日を選べません。今週かこの先の週を開いてください'); return false; }
+        if (!ui.stockDay) { toast('入れる日を選べません'); return false; }
         S.moves[v] = { d: ui.stockDay, carry: true };
         save(); render(); openStock();
         toast(`${mdw(parse(ui.stockDay))}の「終日」の段に入れました`); return false;
