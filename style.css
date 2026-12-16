@@ -754,3 +754,8 @@ body.on-day .settings-btn { position: fixed; z-index: 7; }
 .goal-list small { display: block; font-size: 12px; color: var(--muted); }
 .goal-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 .card.side.goal .goal-list b { font-size: 13px; }
+
+/* 1日の画面：勉強のコマの最中は前後の予定を隠す（その知らせ） */
+.focus-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 6px 8px 6px 12px; border-radius: 10px; font-size: 12.5px; background: var(--now-soft); color: var(--text); }
+.focus-bar.off { background: var(--surface-2); color: var(--muted); }
+.focus-bar .btn { flex: none; }
