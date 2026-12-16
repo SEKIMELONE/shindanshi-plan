@@ -189,7 +189,7 @@
     $view.querySelectorAll('.cal-body .col .ev:not(.ghost):not(.draft)').forEach(el => {
       el.classList.remove('fit-1', 'fit-0', 'fit-notm', 'fit-clip');
       el.querySelectorAll('.clip-hide').forEach(x => x.classList.remove('clip-hide'));
-      el.querySelectorAll(':scope > :is(span, small)').forEach(x => x.style.removeProperty('-webkit-line-clamp'));
+      el.querySelectorAll(':scope > :is(span, small, b)').forEach(x => x.style.removeProperty('-webkit-line-clamp'));
       if (el.scrollHeight <= el.clientHeight + 1) return;
       // 入りきらないときは、中身（2行目から）を入るだけの行数で折り返して出す。1行も入らないときだけ中身を消す
       const parts = [...el.querySelectorAll(':scope > :is(span, small)')];
@@ -211,10 +211,30 @@
         el.querySelectorAll('.clip-hide').forEach(x => x.classList.remove('clip-hide'));
         parts.forEach(x => x.style.removeProperty('-webkit-line-clamp'));
       }
+      // 中身を消しても名前が入りきらないとき：名前を入るだけの行数で折り返す（2行以上入るなら1行に縮めない）
+      const nm = el.querySelector(':scope > b');
+      if (nm) {
+        parts.forEach(x => x.classList.add('clip-hide'));
+        el.classList.add('fit-clip');
+        const fitLines = () => {
+          const cs = getComputedStyle(el), bs = getComputedStyle(nm);
+          const lh = parseFloat(bs.lineHeight) || (parseFloat(bs.fontSize) || 11) * 1.25;
+          return Math.floor((el.clientHeight - (parseFloat(cs.paddingBottom) || 0) - nm.offsetTop + 1) / lh);
+        };
+        let lines = fitLines();
+        if (lines < 2 && el.querySelector('.tm')) { el.classList.add('fit-notm'); lines = fitLines(); }   // 時刻を消せば名前が2行入るなら、時刻のほうを消す
+        if (lines >= 2) {
+          nm.style.setProperty('-webkit-line-clamp', String(lines));
+          if (el.scrollHeight <= el.clientHeight + 1) return;
+        }
+        el.classList.remove('fit-clip', 'fit-notm');
+        el.querySelectorAll('.clip-hide').forEach(x => x.classList.remove('clip-hide'));
+        nm.style.removeProperty('-webkit-line-clamp');
+      }
       el.classList.add('fit-1');
       const b = el.querySelector('b'), over = () => !b || b.scrollWidth > b.clientWidth + 1 || b.offsetHeight > el.clientHeight + 1;
       if (over() && el.querySelector('.tm')) el.classList.add('fit-notm');   // 時刻を消せば教科が入るなら、時刻のほうを消す
-      if (over()) el.classList.replace('fit-1', 'fit-0');
+      if (!b || b.offsetHeight > el.clientHeight + 1) el.classList.replace('fit-1', 'fit-0');   // 名前が長いだけなら「…」で切って出す。1行も入らない高さのときだけ消す
     });
   }
   // 週の画面：カレンダーの見出しが上に止まっている間は、カードの上の線が流れて消えるので見出しに線を引く
@@ -239,7 +259,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v110';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v111';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------

@@ -244,11 +244,12 @@ body.dragging { -webkit-user-select: none; user-select: none; }
 .cal.day .ev.done small { text-decoration: none; }
 /* 入りきらないコマ：中身は入る行数だけ折り返して出す（行数は fitEvents が決める） */
 .cal-body .ev.fit-clip > :is(span, small) { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
-.cal-body .ev .clip-hide { display: none; }
+.cal-body .ev.fit-clip > b { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; flex: none; line-height: 1.25; overflow-wrap: anywhere; }
+.cal-body .ev .clip-hide, .cal-body .ev.fit-clip > .clip-hide { display: none; }
 /* 短いコマ：1行で上下の真ん中に（fitEvents が付ける）。fit-0 は文字が入らないので出さない */
 .cal-body .ev.fit-1 { flex-direction: row; align-items: center; gap: 6px; padding-top: 0; padding-bottom: 0; }
 .cal-body .ev.fit-1 :is(span, small, .gt) { display: none; }
-.cal-body .ev.fit-1 b { white-space: nowrap; overflow: hidden; line-height: 1.15; min-width: 0; }
+.cal-body .ev.fit-1 b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; min-width: 0; }
 .cal-body .ev.fit-1 .tm { flex: none; line-height: 1.15; }
 .cal-body .ev.fit-0 :is(b, span, small, .tm, .gt), .cal-body .ev.fit-notm .tm { display: none; }
 .ev .tm { font-style: normal; font-size: 10px; font-weight: 600; color: var(--muted); }
