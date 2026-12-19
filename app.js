@@ -259,7 +259,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v117';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v118';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -822,28 +822,19 @@
         <span>${DAYS[x.getDay()]}</span><b class="num">${x.getDate()}</b><i>${h > 0 ? '●' : ''}</i></button>`;
     }).join('');
 
-    // 今日、勉強のコマの最中は、そのひと続き（5分休憩をはさんだ①②③）と重なる予定だけ出し、前後の予定は隠す
-    let focus = null;
-    if (isT) {
-      const groups = [];
-      timed.filter(x => x.p.type === 'study').sort((p, q) => p.a - q.a).forEach(x => {
-        const g = groups[groups.length - 1];
-        if (g && x.a - g.b <= 10) { g.b = Math.max(g.b, x.b); g.items.push(x); } else groups.push({ a: x.a, b: x.b, items: [x] });
-      });
-      focus = groups.find(g => nowMin >= g.a && nowMin < g.b && g.items.some(x => !x.done)) || null;
-    }
+    // 今日、勉強のコマ（25分）の最中だけ、そのコマと重なる予定だけ出し、前後の予定（同じひと続きの診断士のコマも）は隠す。
+    // 休憩中や、そのコマを「終わった」にしたあとは隠さない
+    const focus = isT ? timed.find(x => x.p.type === 'study' && !x.done && nowMin >= x.a && nowMin < x.b) || null : null;
     const hideOthers = !!focus;
     const lay0 = timed.concat(extD.filter(x => x.a != null));
     const lay = hideOthers ? lay0.filter(x => x.a < focus.b && x.b > focus.a) : lay0;
     layoutLanes(lay);
-    // 隠している時間帯に斜線と「○件を隠しています」の印を出す（出すボタンは置かない）
+    // 隠している時間帯に斜線だけ出す（文字の印と出すボタンは置かない）
     let veil = '';
     if (hideOthers) {
       const y = m => Math.max(0, (m - MIN_H * 60) / 60 * DAY_HPX);
-      const nB = lay0.filter(x => x.b <= focus.a).length, nA = lay0.filter(x => x.a >= focus.b).length;
-      const lb = (n, w) => `<span class="fv-l">${w}の予定 ${n}件を隠しています</span>`;
-      if (nB) veil += `<div class="focus-veil before" style="top:0;height:${y(focus.a).toFixed(1)}px">${lb(nB, '前')}</div>`;
-      if (nA) veil += `<div class="focus-veil after" style="top:${y(focus.b).toFixed(1)}px;bottom:0">${lb(nA, 'あと')}</div>`;
+      if (lay0.some(x => x.b <= focus.a)) veil += `<div class="focus-veil before" style="top:0;height:${y(focus.a).toFixed(1)}px"></div>`;
+      if (lay0.some(x => x.a >= focus.b)) veil += `<div class="focus-veil after" style="top:${y(focus.b).toFixed(1)}px;bottom:0"></div>`;
     }
     const hours = [];
     for (let h = MIN_H + 1; h < MAX_H; h++) hours.push(`<span class="hl num" style="top:${(h - MIN_H) * DAY_HPX}px">${h}:00</span>`);

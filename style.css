@@ -759,4 +759,3 @@ body.on-day .settings-btn { position: fixed; z-index: 7; }
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 16%, transparent) 0 6px, transparent 6px 14px); }
 .focus-veil.before { justify-content: flex-end; border-bottom: 1px dashed var(--muted); }
 .focus-veil.after { justify-content: flex-start; border-top: 1px dashed var(--muted); }
-.fv-l { position: sticky; top: calc(var(--dayhdr-h, 130px) + 8px); bottom: 8px; display: flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--text); box-shadow: var(--shadow); }
