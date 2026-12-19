@@ -259,7 +259,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v118';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v119';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -900,6 +900,10 @@
         <div class="mid num"><b>${left > 0 ? left : left === 0 ? '今日' : '終了'}</b>${left > 0 ? '<small> 日</small>' : ''}</div>
         <div class="s">${mdw(examD())}${left > 0 ? ` · あと約${Math.round(left / 7)}週` : ''}</div>
       </div>
+      <figure class="card side motto">
+        <blockquote lang="fr">Allez en avant, et la foi vous viendra.</blockquote>
+        <figcaption>前へ進め。確信は後からついてくる。<span>― ダランベール</span></figcaption>
+      </figure>
       ${nowCard}
       ${stockBtn(' side')}
       <div class="card side">
