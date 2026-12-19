@@ -259,7 +259,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v116';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v117';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1084,12 +1084,28 @@
     S = normalize({ ...data, settings: { ...(data.settings || {}), gcal: keep.gcal }, gsync: keep.gsync, updatedAt });
     persist(); render();
   }
+  function mergeLocal(base, mine) {
+    const out = JSON.parse(JSON.stringify(base));
+    out.checks = out.checks || {}; out.moves = out.moves || {}; out.weeks = out.weeks || {};
+    Object.entries(mine.checks || {}).forEach(([d, c]) => {
+      Object.entries(c || {}).forEach(([k, v]) => { if (v) (out.checks[d] = out.checks[d] || {})[k] = v; });
+    });
+    Object.entries(mine.moves || {}).forEach(([k, v]) => { if (!(k in out.moves)) out.moves[k] = v; });
+    Object.entries(mine.weeks || {}).forEach(([w, v]) => { out.weeks[w] = { ...(v || {}), ...(out.weeks[w] || {}) }; });
+    return out;
+  }
   async function cloudLoad() {
     if (!gcalOn()) { cloudReady = true; return; }
     try {
       const j = await gcalPost({ op: 'load' });
       cloudReady = true;
-      if (j.data && (j.updatedAt || 0) > (S.updatedAt || 0)) {
+      if (j.data && !S.gsync.clast && (S.updatedAt || 0) > (j.updatedAt || 0)) {
+        // この端末で初めてつないだとき：この端末の方が新しくても丸ごと上書きしない（ほかの端末の記録が消えるため）。
+        // 保管してある記録をもとに、この端末の「終わった」と移動を足してから送る
+        applyCloud(mergeLocal(j.data, S), Date.now());
+        toast('保管してある記録に、この端末の記録を足しました');
+        cloudPush();
+      } else if (j.data && (j.updatedAt || 0) > (S.updatedAt || 0)) {
         applyCloud(j.data, j.updatedAt);
         toast('保管してある記録を読み込みました');
       } else if (!j.data || (S.updatedAt || 0) > (j.updatedAt || 0)) {
