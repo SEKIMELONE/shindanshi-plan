@@ -259,7 +259,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v121';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v122';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -424,9 +424,13 @@
   function stockIt(x) {
     S.moves[moveKey(x.key, x.uid)] = { stock: true, at: ymd(today()) };
   }
-  let cloudTried = false;   // ネットの記録を読みに行ったあとで振り分ける（古い記録で振り分けて、新しい記録を上書きしないため）
+  // ネットの記録を読めた直後（2分以内）だけ振り分ける。何日も開いたままだった端末が、古い記録で振り分けないため
+  let cloudOkAt = 0, sweepAsk = 0;
   function sweepStock() {
-    if (gcalOn() && !cloudTried) return 0;
+    if (gcalOn() && Date.now() - cloudOkAt > 120000) {
+      if ((S.swept || 0) < Math.min(N, rawWeek(today()) - 1) && navigator.onLine && Date.now() - sweepAsk > 60000) { sweepAsk = Date.now(); setTimeout(cloudLoad, 0); }
+      return 0;
+    }
     return sweepWeeks() + purgeOld();
   }
   // 計画を組み直した日（2026-12-08）より前の、やっていない勉強のコマを一度だけ消す（貯めたコマの中身も）。
@@ -1029,6 +1033,7 @@
 
   async function gcalFlush(force) {
     if (!gcalOn() || !cloudReady) return;
+    if (!force && Date.now() - cloudOkAt > 600000) { cloudPushSoon(); return; }   // しばらくつないでいない端末は、先に記録を合わせてから送る
     if (gBusy) { gAgain = true; return; }
     if (!navigator.onLine) { S.gsync.err = 'オフライン（つながったら送ります）'; updateSyncNote(); return; }
     gBusy = true;
@@ -1068,12 +1073,8 @@
   }
 
   // ---------- 記録のネット保管（同じ Apps Script に保存。スマホとPCで共有、端末のデータが消えても戻せる） ----------
-  // 「最後に変えた時刻」が新しい方を正とする。合言葉と送信状況は端末ごとなので送らない
-  let cloudReady = !gcalOn(), cTimer = 0, cBusy = false, cAgain = false;
-  const cloudData = () => {
-    const { gsync, updatedAt, ...rest } = S;
-    return { ...rest, settings: { ...S.settings, gcal: undefined } };
-  };
+  // 送る前に必ず読み、この端末で変えた分だけを足す。合言葉と送信状況は端末ごとなので送らない
+  let cloudReady = !gcalOn(), cTimer = 0, cBusy = null, cAgain = false;
   function applyCloud(data, updatedAt) {
     const keep = { gcal: S.settings.gcal, gsync: S.gsync };
     S = normalize({ ...data, settings: { ...(data.settings || {}), gcal: keep.gcal }, gsync: keep.gsync, updatedAt });
@@ -1089,56 +1090,94 @@
     Object.entries(mine.weeks || {}).forEach(([w, v]) => { out.weeks[w] = { ...(v || {}), ...(out.weeks[w] || {}) }; });
     return out;
   }
+  // 前に合わせたときの記録（この端末に取っておく）。ここから変えた分だけを足すので、古い端末が全体を上書きしない
+  const BASE_KEY = 'shindanshi-plan:base';
+  let base = null;
+  try { base = JSON.parse(localStorage.getItem(BASE_KEY)); } catch (e) { base = null; }
+  function setBase(data, at) {
+    base = data ? { at, data: JSON.parse(JSON.stringify(data)) } : null;
+    try { if (base) localStorage.setItem(BASE_KEY, JSON.stringify(base)); else localStorage.removeItem(BASE_KEY); } catch (e) { /* 入らなければ、次は「終わった」だけ足す */ }
+  }
+  // 比べられる形にそろえる（並び順のちがいは無視する）
+  const canon = d => { const { gsync, updatedAt, ...r } = normalize(d); return JSON.parse(JSON.stringify({ ...r, settings: { ...r.settings, gcal: undefined } })); };
+  const sorted = v => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v);
+  const same = (p, q) => JSON.stringify(sorted(p)) === JSON.stringify(sorted(q));
+  // b：前に合わせた記録、m：この端末、t：保管してある記録。この端末で変えたものだけを t に重ねる
+  function mergeMap(b = {}, m = {}, t = {}, keepMine) {
+    const out = { ...t };
+    new Set([...Object.keys(b), ...Object.keys(m)]).forEach(k => {
+      if (same(m[k], b[k]) || (keepMine && !keepMine(k, m[k], !same(t[k], b[k])))) return;
+      if (m[k] === undefined) delete out[k]; else out[k] = m[k];
+    });
+    return out;
+  }
+  function mergeDeep(b = {}, m = {}, t = {}) {
+    const out = {};
+    new Set([...Object.keys(b), ...Object.keys(m), ...Object.keys(t)]).forEach(k => {
+      const r = mergeMap(b[k], m[k], t[k]);
+      if (Object.keys(r).length || t[k]) out[k] = r;
+    });
+    return out;
+  }
+  function merge3(b, m, t) {
+    const checks = mergeDeep(b.checks, m.checks, t.checks);
+    // 自動の片づけ（stock）は、ほかの端末で動かしたコマや、終わったコマには重ねない
+    const moves = mergeMap(b.moves, m.moves, t.moves, (k, v, changed) => {
+      if (!v || !v.stock) return true;
+      const i = k.indexOf('|');
+      return !changed && !(checks[k.slice(0, i)] || {})[k.slice(i + 1)];
+    });
+    return { ...t, checks, moves, weeks: mergeDeep(b.weeks, m.weeks, t.weeks), ov: mergeDeep(b.ov, m.ov, t.ov),
+      settings: mergeMap(b.settings, m.settings, t.settings), swept: Math.max(m.swept || 0, t.swept || 0), purged: m.purged > t.purged ? m.purged : t.purged };
+  }
+  // 保管してある記録を読み、この端末で変えた分を足し、違いがあれば送る
+  async function cloudMerge() {
+    const j = await gcalPost({ op: 'load' });
+    const mine = canon(S);
+    let next = mine, t = null;
+    if (j.data) {
+      t = canon(j.data);
+      if (base) next = j.updatedAt === base.at ? mine : same(mine, base.data) ? t : merge3(base.data, mine, t);
+      else {
+        // この版で初めて合わせるとき。前につないだあと、ほかの端末が変えていなければこの端末のまま。変えていれば保管してある記録に「終わった」だけ足す
+        if (!S.gsync.clast || j.updatedAt > S.gsync.clast) next = canon(mergeLocal(t, S.gsync.clast ? { checks: mine.checks } : mine));
+        S.gsync.hash = {};
+      }
+      setBase(t, j.updatedAt);
+    }
+    if (!same(next, mine)) { applyCloud(next, j.updatedAt); toast('ほかの端末の記録に合わせました'); }
+    if (!t || !same(next, t)) {
+      const at = Math.max(Date.now(), (j.updatedAt || 0) + 1);
+      const r = await gcalPost({ op: 'save', updatedAt: at, data: next });
+      if (r.stale) cAgain = true;   // 送る間にほかの端末が保管した。もう一度読んで足す
+      else { setBase(next, at); S.updatedAt = Math.max(S.updatedAt || 0, at); }
+    }
+    cloudOkAt = Date.now();
+  }
+  async function cloudSync() {
+    if (!navigator.onLine) return false;
+    if (cBusy) { cAgain = true; return cBusy; }
+    cBusy = cloudMerge().then(() => { S.gsync.cerr = ''; S.gsync.clast = Date.now(); return true; })
+      .catch(e => { S.gsync.cerr = String(e.message || e); return false; });
+    const ok = await cBusy;
+    cBusy = null;
+    persist(); updateSyncNote();
+    if (ok) { cloudReady = true; gcalSchedule(); }   // 読めていないうちは、カレンダーへの送信も止めておく（古い記録で上書きしないため）
+    if (cAgain) { cAgain = false; if (ok) cloudPushSoon(); }
+    return ok;
+  }
   async function cloudLoad() {
     if (!gcalOn()) { cloudReady = true; return; }
-    try {
-      const j = await gcalPost({ op: 'load' });
-      cloudReady = true;
-      if (j.data && !S.gsync.clast && (S.updatedAt || 0) > (j.updatedAt || 0)) {
-        // この端末で初めてつないだとき：この端末の方が新しくても丸ごと上書きしない（ほかの端末の記録が消えるため）。
-        // 保管してある記録をもとに、この端末の「終わった」と移動を足してから送る
-        applyCloud(mergeLocal(j.data, S), Date.now());
-        toast('保管してある記録に、この端末の記録を足しました');
-        cloudPush();
-      } else if (j.data && (j.updatedAt || 0) > (S.updatedAt || 0)) {
-        applyCloud(j.data, j.updatedAt);
-        toast('保管してある記録を読み込みました');
-      } else if (!j.data || (S.updatedAt || 0) > (j.updatedAt || 0)) {
-        if (!S.updatedAt) S.updatedAt = Date.now();
-        cloudReady = true; cloudPush();
-      }
-      S.gsync.cerr = ''; S.gsync.clast = Date.now();
-      if (extOn() && !$dlg.open && !drag) render();   // 自分のカレンダーの予定を読みに行く
-    } catch (e) {
-      // 古いスクリプトのままだと読み込めない。カレンダーへの送信も止めておく（空の記録で上書きしないため）
-      S.gsync.cerr = `${e.message || e}。スクリプトを最新にしてください`;
-    }
-    persist(); updateSyncNote();
-    if (!cloudTried) { cloudTried = true; if (!$dlg.open && !drag && sweepStock()) render(); }
+    const ok = await cloudSync();
+    if (ok && !$dlg.open && !drag) render();   // 片づけと、自分のカレンダーの予定の読み込み
     gcalSchedule();
   }
   function cloudPushSoon() {
     if (!gcalOn() || !cloudReady) return;
     clearTimeout(cTimer);
-    cTimer = setTimeout(cloudPush, 2000);
+    cTimer = setTimeout(cloudSync, 2000);
   }
-  async function cloudPush() {
-    if (!gcalOn() || !cloudReady) return;
-    if (cBusy) { cAgain = true; return; }
-    if (!navigator.onLine) return;
-    cBusy = true;
-    try {
-      const j = await gcalPost({ op: 'save', updatedAt: S.updatedAt || Date.now(), data: cloudData() });
-      if (j.stale && j.data) { applyCloud(j.data, j.updatedAt); toast('ほかの端末の新しい記録に合わせました'); }
-      S.gsync.cerr = ''; S.gsync.clast = Date.now();
-    } catch (e) {
-      S.gsync.cerr = String(e.message || e);
-    }
-    cBusy = false;
-    persist(); updateSyncNote();
-    if (cAgain) { cAgain = false; cloudPushSoon(); }
-  }
-  addEventListener('online', () => { if (cloudReady) { cloudPush(); gcalSchedule(); } else cloudLoad(); });
+  addEventListener('online', () => { cloudLoad(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && gcalOn()) cloudLoad(); });
 
 
@@ -2752,7 +2791,7 @@
       if (reconnect) {
         // つなぎ先が変わったら、まず保管してある記録を読み込む（空の記録で上書きしないため）。カレンダーは全部送り直す
         S.gsync = { hash: {}, last: 0, err: '', clast: 0, cerr: '' };
-        cloudReady = false;
+        cloudReady = false; cloudOkAt = 0; setBase(null);
         persist(); render(); cloudLoad();
       } else {
         save(); render();
