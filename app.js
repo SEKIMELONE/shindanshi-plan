@@ -259,7 +259,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v124';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v125';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -647,14 +647,15 @@
   const levelMark = d => { const l = levelOf(d); return l ? `<em class="lv ${l}">${LEVEL[l][0]}</em>` : ''; };
   const dayStudy = d => { const k = ymd(d); return weekEvents(weekDaysOf(d)).filter(x => x.p.type === 'study' && ymd(x.shown) === k); };
   const isUni = x => /^大学の/.test(x.text);   // 期末の週の「大学の期末試験の勉強」は、診断士のコマに数えない
-  const realSlots = l => l.filter(x => x.hours > 0 && !isUni(x) && x.s.day !== '毎日' && !/^(予備|振り返り)/.test(x.p.subj));
+  const isDaily = x => x.s.day === '毎日';   // 毎日の財務1問（15分）。低電力・超低電力の決まりでは無視する（数えない・薄くしない）。休養の日だけ休み
+  const realSlots = l => l.filter(x => x.hours > 0 && !isUni(x) && !isDaily(x) && !/^(予備|振り返り)/.test(x.p.subj));
   const hasSubj = (x, name) => x.idxs.some(i => SUBJ[i] === name);
   // その日にやらなくてよいコマ（skip）と、低電力の日の上限（cap）
   function restPlan(d, list) {
     const lv = levelOf(d), skip = new Set(), id = x => `${x.key}|${x.uid}`;
     const study = list || dayStudy(d);
     if (!lv) return { lv, skip, cap: 0, done: 0, need: 0 };
-    if (lv !== 'low') { study.forEach(x => { if (!x.done && !(lv === 'ultra' && isUni(x))) skip.add(id(x)); }); return { lv, skip, cap: 0, done: 0, need: 0 }; }
+    if (lv !== 'low') { study.forEach(x => { if (!x.done && !(lv === 'ultra' && (isUni(x) || isDaily(x)))) skip.add(id(x)); }); return { lv, skip, cap: 0, done: 0, need: 0 }; }
     const real = realSlots(study).sort((p, q) => (p.a ?? 9999) - (q.a ?? 9999));
     const n = slpRec(ymd(d)).n ?? real.length, cap = n ? Math.min(n, Math.max(2, Math.ceil(n / 2))) : 0;
     const done = real.filter(x => x.done).length;
@@ -662,7 +663,6 @@
     const ecos = real.filter(x => hasSubj(x, ECO_SUBJ)), nw = new Date(), nowM = diff(today(), d) === 0 ? nw.getHours() * 60 + nw.getMinutes() : -1;
     const eco = ecos.some(x => x.done) ? null : ecos.find(x => (x.b ?? 9999) > nowM) || ecos[0];
     let open = 0;
-    study.forEach(x => { if (!x.done && x.s.day === '毎日') skip.add(id(x)); });   // 財務の1問
     real.forEach(x => {
       if (x.done) return;
       const ok = done < cap && !hasSubj(x, FIN_SUBJ) && !/^過去問/.test(x.p.subj) && (!hasSubj(x, ECO_SUBJ) || x === eco);
@@ -711,7 +711,7 @@
     const u = findUnit(key, uid), x = u && slotInfo(u, parse(key));
     if (!x || x.done || diff(x.shown, day) === 0) return true;
     if (isRest(day)) return confirm(`${mdw(day)}は休養の日です。コマを置かない決まりですが、置きますか？`);
-    if (!x.hidden && diff(x.shown, day) === 1 && ['low', 'ultra'].includes(levelOf(x.shown))) return confirm(`${mdw(x.shown)}は${LEVEL[levelOf(x.shown)][1]}です。残ったコマは翌日に足さない決まりですが、置きますか？`);
+    if (!x.hidden && !isDaily(x) && diff(x.shown, day) === 1 && ['low', 'ultra'].includes(levelOf(x.shown))) return confirm(`${mdw(x.shown)}は${LEVEL[levelOf(x.shown)][1]}です。残ったコマは翌日に足さない決まりですが、置きますか？`);
     return true;
   }
 
