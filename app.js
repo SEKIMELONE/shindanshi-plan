@@ -259,7 +259,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v123';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v124';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -498,7 +498,7 @@
     const t = today(), tk0 = ymd(t);
     // 入れる日は今週の7日だけ（過ぎた日は選べない）。先の週へ回して先送りしないため
     const shown = weekDaysOf(t);
-    const dayOpts = shown.map(d => ({ d, v: ymd(d), past: ymd(d) < tk0 }));
+    const dayOpts = shown.map(d => ({ d, v: ymd(d), rest: isRest(d), past: ymd(d) < tk0 || isRest(d) }));   // 休養の日にも入れられない
     const ok = dayOpts.filter(o => !o.past).map(o => o.v);
     if (!ok.includes(ui.stockDay)) ui.stockDay = ui.day && ok.includes(ui.day) ? ui.day : ok[0] || null;
     const list = stockList();
@@ -512,8 +512,8 @@
     groups.sort((a, b) => SUBJ.indexOf(a.name) - SUBJ.indexOf(b.name));
     const sum = list.reduce((a, x) => a + x.hours, 0);
     const dayName = d => { const k = diff(t, d); return k === 0 ? '今日' : k === 1 ? '明日' : md(d); };
-    const chips = dayOpts.map(({ d, v, past }) =>
-      `<button class="chip" type="button" data-dlg="sday:${v}" aria-pressed="${v === ui.stockDay}"${past ? ' disabled' : ''}>${dayName(d)}<small>（${DAYS[d.getDay()]}）</small></button>`).join('');
+    const chips = dayOpts.map(({ d, v, past, rest }) =>
+      `<button class="chip" type="button" data-dlg="sday:${v}" aria-pressed="${v === ui.stockDay}"${past ? ' disabled' : ''}>${dayName(d)}<small>（${rest ? '休養' : DAYS[d.getDay()]}）</small></button>`).join('');
     const wk = weekOf(shown[0]);
     const dayHead = `入れる日<small class="faint">（第${wk}週 ${md(shown[0])}〜${md(shown[6])}）</small>`;
     const dayField = ok.length ? `<div class="field"><span>${dayHead}</span><div class="chips stk-days" role="group" aria-label="入れる日">${chips}</div></div>`
@@ -599,9 +599,10 @@
   // mode: 'chip'（週表示の終日）／'week'（週表示）／'day'（日表示）
   function evHtml(x, style, isNow, mode = 'week') {
     const movable = x.p.type === 'study';
-    const cls = ['ev', x.p.type, x.done ? 'done' : '', isNow ? 'is-now' : '', x.moved ? 'moved' : '', ui.sel.has(`${x.key}|${x.uid}`) ? 'picked' : ''].join(' ');
+    const off = !!(ui.skip && ui.skip.has(`${x.key}|${x.uid}`));   // 休養・低電力の日で、やらなくてよいコマ
+    const cls = ['ev', x.p.type, x.done ? 'done' : '', isNow ? 'is-now' : '', x.moved ? 'moved' : '', off ? 'rest-off' : '', ui.sel.has(`${x.key}|${x.uid}`) ? 'picked' : ''].join(' ');
     const when = x.a == null ? '' : ` ${hm(x.a)}〜${hm(x.b)}`;
-    const label = `${mdw(x.shown)}${when} ${x.short}${x.task ? ` ${x.task}` : ''}${x.done ? '（完了）' : ''}${x.moved ? '（移動済み）' : ''}`;
+    const label = `${mdw(x.shown)}${when} ${x.short}${x.task ? ` ${x.task}` : ''}${x.done ? '（完了）' : ''}${off ? '（この日はやらなくてよい）' : ''}${x.moved ? '（移動済み）' : ''}`;
     let inner = `<b>${esc(x.short)}</b>${x.task && mode === 'week' ? `<span>${esc(x.task)}</span>` : ''}`;
     if (mode === 'day') {
       const tk = evTask(x), rng = x.p.type === 'study' ? evRange(x) : '';
@@ -609,6 +610,109 @@
     }
     return `<button class="${cls}" style="${style}${x.c ? `;--c:${x.c}` : ''}" data-action="slot" data-u="${x.uid}" data-d="${x.key}"
       ${movable ? `data-movable="1" data-dur="${x.flex ? (x.u.dur || POMO) : x.a == null ? 0 : x.b - x.a}" data-allday="${x.a == null ? 1 : 0}"${x.flex ? ' data-flex="1"' : ''}` : ''} aria-label="${esc(label)}">${inner}</button>`;
+  }
+
+  // ---------- 睡眠と休養（取り決め：claude/睡眠と休養の取り決め.md） ----------
+  // 朝に睡眠時間だけ入れると、その日が 低電力／超低電力 かを決まりどおりに判定する。
+  // 記録は1日1件、settings の「sleep_日付」に置く（知らない項目を消してしまう古い版でも、settings の中は残る。日ごとに分けて、端末どうしの記録もまとめられる）
+  //   h：睡眠時間（30分単位で切り捨て。4.5 は「5時間未満」）、sick：体調が悪い、hard：前日に代打などがあった、n：入れたときのその日のコマ数
+  const slpKey = k => `sleep_${k}`;
+  const slpRec = k => S.settings[slpKey(k)] || {};
+  const SLEEP_H = [[4.5, '5未満'], [5, '5'], [5.5, '5.5'], [6, '6'], [6.5, '6.5'], [7, '7'], [7.5, '7.5'], [8, '8'], [8.5, '8.5'], [9, '9〜']];
+  const LEVEL = { rest: ['休', '休養の日'], ultra: ['超低', '超低電力の日'], low: ['低', '低電力の日'] };
+  const FIN_SUBJ = '財務・会計', ECO_SUBJ = '経済学';
+  function setSlp(k, patch) {
+    const o = { ...slpRec(k), ...patch };
+    Object.keys(o).forEach(f => { if (!o[f]) delete o[f]; });
+    // 上限（半分）の元になるコマ数は、最初に入れたときの数で決めておく（貯めたコマから足しても上限が増えないように）
+    if (o.n == null) o.n = realSlots(dayStudy(parse(k))).length;
+    if (!o.h && !o.sick && !o.hard) delete S.settings[slpKey(k)]; else S.settings[slpKey(k)] = o;
+    save();
+  }
+  // 休養の日：カレンダーを読めている週は「休養の日」という予定がある日、読めていなければ PLAN.rest の日
+  function isRest(d) {
+    const c = extOn() && extCache[ymd(weekDaysOf(d)[0])];
+    if (!c) return (PLAN.rest || []).includes(ymd(d));
+    const d0 = atMin(d, 0), d1 = atMin(addDays(d, 1), 0);
+    return c.events.some(e => !e._gone && /^(休養|休み)の日/.test(e.title || '') && e.start < d1 && e.end > d0);
+  }
+  // 判定の理由（どれか1つでも当てはまればその日になる）
+  function lowWhy(d) {
+    const r = slpRec(ymd(d)), y = slpRec(ymd(addDays(d, -1)));
+    if (r.sick || (r.h && r.h < 5)) return { lv: 'ultra', why: [r.sick && '体調が悪い', r.h && r.h < 5 && '睡眠5時間未満'].filter(Boolean) };
+    const why = [r.h && r.h < 7 && '睡眠7時間未満', r.h && r.h >= 7 && r.h < 7.5 && y.h && y.h < 7.5 && '2日続けて7時間半未満', r.hard && '昨日の負担が大きかった'].filter(Boolean);
+    return { lv: why.length ? 'low' : '', why };
+  }
+  const levelOf = d => (isRest(d) ? 'rest' : lowWhy(d).lv);
+  const levelMark = d => { const l = levelOf(d); return l ? `<em class="lv ${l}">${LEVEL[l][0]}</em>` : ''; };
+  const dayStudy = d => { const k = ymd(d); return weekEvents(weekDaysOf(d)).filter(x => x.p.type === 'study' && ymd(x.shown) === k); };
+  const isUni = x => /^大学の/.test(x.text);   // 期末の週の「大学の期末試験の勉強」は、診断士のコマに数えない
+  const realSlots = l => l.filter(x => x.hours > 0 && !isUni(x) && x.s.day !== '毎日' && !/^(予備|振り返り)/.test(x.p.subj));
+  const hasSubj = (x, name) => x.idxs.some(i => SUBJ[i] === name);
+  // その日にやらなくてよいコマ（skip）と、低電力の日の上限（cap）
+  function restPlan(d, list) {
+    const lv = levelOf(d), skip = new Set(), id = x => `${x.key}|${x.uid}`;
+    const study = list || dayStudy(d);
+    if (!lv) return { lv, skip, cap: 0, done: 0, need: 0 };
+    if (lv !== 'low') { study.forEach(x => { if (!x.done && !(lv === 'ultra' && isUni(x))) skip.add(id(x)); }); return { lv, skip, cap: 0, done: 0, need: 0 }; }
+    const real = realSlots(study).sort((p, q) => (p.a ?? 9999) - (q.a ?? 9999));
+    const n = slpRec(ymd(d)).n ?? real.length, cap = n ? Math.min(n, Math.max(2, Math.ceil(n / 2))) : 0;
+    const done = real.filter(x => x.done).length;
+    // 経済は解説を読むだけの1コマまで。もう終えていれば残りは休み。今日なら、過ぎたコマよりこれから来るコマを残す
+    const ecos = real.filter(x => hasSubj(x, ECO_SUBJ)), nw = new Date(), nowM = diff(today(), d) === 0 ? nw.getHours() * 60 + nw.getMinutes() : -1;
+    const eco = ecos.some(x => x.done) ? null : ecos.find(x => (x.b ?? 9999) > nowM) || ecos[0];
+    let open = 0;
+    study.forEach(x => { if (!x.done && x.s.day === '毎日') skip.add(id(x)); });   // 財務の1問
+    real.forEach(x => {
+      if (x.done) return;
+      const ok = done < cap && !hasSubj(x, FIN_SUBJ) && !/^過去問/.test(x.p.subj) && (!hasSubj(x, ECO_SUBJ) || x === eco);
+      if (ok) open++; else skip.add(id(x));
+    });
+    return { lv, skip, cap, done, need: Math.max(0, cap - done - open), eco: !!eco && !skip.has(id(eco)) };
+  }
+  // 次の日に1限があるか（講義は計画の時間割で見る。カレンダーに「大学ない」とある日は、なし）
+  const firstPeriod = d => unitsOf(d).some(u => { const x = slotInfo(u, d); return x && x.p.type === 'lecture' && x.a != null && x.a < 9 * 60; })
+    && !extEvents(weekDaysOf(d)).some(x => x.col === diff(weekDaysOf(d)[0], d) && /大学(は)?ない/.test(x.e.title || ''));
+  function bedNote(d) {
+    const late = extEvents(weekDaysOf(d)).some(x => x.col === diff(weekDaysOf(d)[0], d) && x.b >= 21 * 60 + 30 && /塾|個別|国語|冬季|模試|代打/.test(x.e.title || ''));
+    const am = firstPeriod(addDays(d, 1)) ? '明日は1限。7:20に起きる' : '明日は8:30ごろまでに起きる';
+    const pm = late ? '今夜は遅くとも0:00に寝る' : firstPeriod(addDays(d, 1)) ? '今夜は23:30に寝るのが目安' : '';
+    return `<p class="slp-bed">${pm ? `${pm}<br>` : ''}${am}</p>`;
+  }
+  // 睡眠の入力と、その日の過ごし方。mode：'side'＝1日の画面の右側、'banner'＝週の画面（今日の分だけ）
+  function powerHtml(d, mode, plan) {
+    const n = diff(today(), d), k = ymd(d), r = slpRec(k), pl = plan || restPlan(d), lv = pl.lv;
+    if (n > 0 && lv !== 'rest') return '';
+    const btn = (a, txt, more = '') => `<button class="chip" type="button" data-action="${a}" data-d="${k}"${more}>${txt}</button>`;
+    const none = !r.h && !r.sick;
+    const open = n <= 0 && (ui.slpEdit === k || (n === 0 && none));
+    if (mode === 'banner' && !open && !lv) return '';
+    const form = !open ? '' : `<div class="slp-form">
+        <div class="slp-t" role="group" aria-label="当てはまるもの">${btn('slp-t', '体調が悪い', ` data-k="sick" aria-pressed="${!!r.sick}"`)}${btn('slp-t', `${n === 0 ? '昨日' : '前の日'}に代打・模試監督などがあった`, ` data-k="hard" aria-pressed="${!!r.hard}"`)}</div>
+        <div class="slp-q">何時間寝た？<small>端数は切り捨て（7時間20分なら7）</small></div>
+        <div class="slp-h num" role="group" aria-label="睡眠時間">${SLEEP_H.map(([v, t]) => btn('slp-h', t, ` data-v="${v}" aria-pressed="${r.h === v}"`)).join('')}</div>
+      </div>`;
+    const why = lowWhy(d).why;
+    const todo = n !== 0 && lv !== 'rest' ? '' : {
+      rest: `<ul><li>勉強は0コマ。財務の1問もなし</li><li>バイトや人との予定も入れない</li>${n === 0 ? '<li>今日のうちに次の休養の日（2〜3週後）を決めて、カレンダーに「休養の日」と入れる</li>' : ''}</ul>`,
+      ultra: '<ul><li>診断士は0コマ。残りは明日に取り返さない</li></ul>',
+      low: `<ul>${pl.cap ? (pl.done >= pl.cap ? '<li><b>今日の分は終わり。</b>残りは明日に足さない</li>'
+        : `<li><b>${pl.cap}コマまで</b>（いま ${pl.done}コマ）。解説を読むだけ</li>${pl.eco ? '<li>経済は1コマだけ。新しい範囲の解説を読む（演習や△×の解き直しはしない）</li>' : ''}${pl.need ? `<li>あと${pl.need}コマは「貯めたコマ」の企業経営理論などから</li>` : ''}<li>残りは明日に足さない</li>`)
+        : '<li>今日は診断士のコマなし</li>'}<li>昼は一人で休む。眠ければ15時までに20分だけ昼寝</li></ul>`,
+    }[lv] || '';
+    const head = lv ? LEVEL[lv][1] : none ? (n === 0 ? '昨日の睡眠' : '睡眠の記録なし') : 'ふつうの日';
+    const sub = [r.h ? `睡眠 ${r.h < 5 ? '5時間未満' : `${r.h}時間${r.h >= 9 ? '以上' : ''}`}` : '', ...(lv === 'rest' ? [] : why.filter(x => !/^睡眠/.test(x)))].filter(Boolean).join('・');
+    const edit = n > 0 || (open && none) ? '' : btn('slp-edit', open ? '閉じる' : none ? '入れる' : '直す');
+    const body = `<div class="slp-hd"><b>${head}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${edit}</div>${todo}${form}${mode === 'side' && n === 0 && !open ? bedNote(d) : ''}`;
+    return mode === 'side' ? `<div class="card side slp ${lv}">${body}</div>` : `<div class="banner slp ${lv}"><div>${body}</div></div>`;
+  }
+  // 決まりに合わない日へコマを置こうとしたら、一度だけ確かめる（決めるのは本人）
+  function okToPlace(key, uid, day) {
+    const u = findUnit(key, uid), x = u && slotInfo(u, parse(key));
+    if (!x || x.done || diff(x.shown, day) === 0) return true;
+    if (isRest(day)) return confirm(`${mdw(day)}は休養の日です。コマを置かない決まりですが、置きますか？`);
+    if (!x.hidden && diff(x.shown, day) === 1 && ['low', 'ultra'].includes(levelOf(x.shown))) return confirm(`${mdw(x.shown)}は${LEVEL[levelOf(x.shown)][1]}です。残ったコマは翌日に足さない決まりですが、置きますか？`);
+    return true;
   }
 
   // 臨時のお知らせ：帰省前（12/27）までに最低限終わらせること。期限を過ぎたら自動で出なくなる
@@ -650,7 +754,7 @@
     const tgt = target(w), act = actual(w);
     const cumA = sumTo(actual, cur), cumT = sumTo(target, cur);
 
-    let banners = goalHtml('banner');
+    let banners = (w === cur ? powerHtml(t, 'banner') : '') + goalHtml('banner');
     if (examWeek() === w) banners += `<div class="banner exam"><b>今週は1次試験</b>　${mdw(examD())}・${mdw(addDays(examD(), 1))}</div>`;
     const note = range(w, 7);
     if (note) banners += `<div class="banner"><span><b>今週のメモ</b>　${esc(note)}</span></div>`;
@@ -658,10 +762,11 @@
     const evs = weekEvents(days).filter(showEv);
     const exts = extEvents(days);
     extEnsure(days);
+    ui.skip = new Set(days.flatMap((d, k) => [...restPlan(d, evs.filter(x => x.col === k && x.p.type === 'study')).skip]));
     const dayH = days.map((_, k) => evs.filter(x => x.col === k && x.done).reduce((h, x) => h + x.hours, 0));
 
     const head = days.map((d, k) =>
-      `<button class="dh${k === todayCol ? ' today' : ''}" data-action="openday" data-d="${ymd(d)}" aria-label="${mdw(d)}の予定を開く"><span class="dw">${DAYS[d.getDay()]}</span><span class="dn num">${d.getDate()}</span><span class="dhrs num">${dayH[k] > 0 ? `${fmtH(dayH[k])}h` : ''}</span></button>`).join('');
+      `<button class="dh${k === todayCol ? ' today' : ''}" data-action="openday" data-d="${ymd(d)}" aria-label="${mdw(d)}の予定を開く"><span class="dw">${DAYS[d.getDay()]}${levelMark(d)}</span><span class="dn num">${d.getDate()}</span><span class="dhrs num">${dayH[k] > 0 ? `${fmtH(dayH[k])}h` : ''}</span></button>`).join('');
 
     // 終日の段：多い日は AD_LIMIT 件だけ出し、残りは「＋N」にたたむ。押すと全部の日がひらく（プルダウン）
     const AD_LIMIT = 3;
@@ -815,7 +920,10 @@
     const timed = evs.filter(x => x.a != null), allday = evs.filter(x => x.a == null);
     ui.adOrder = allday.filter(x => x.p.type === 'study').map(x => `${x.key}|${x.uid}`);
     const study = evs.filter(x => x.p.type === 'study');
-    const planH = study.reduce((h, x) => h + x.hours, 0);
+    const rp = restPlan(d, study), offS = x => rp.skip.has(`${x.key}|${x.uid}`);
+    ui.skip = rp.skip;
+    const todo = study.filter(x => !offS(x));   // 休養・低電力の日は、やるコマだけで数える
+    const planH = todo.reduce((h, x) => h + x.hours, 0);
     const doneH = study.filter(x => x.done).reduce((h, x) => h + x.hours, 0);
     const doneN = study.filter(x => x.done).length;
 
@@ -823,12 +931,12 @@
       const h = all.filter(e => e.col === k && e.done).reduce((n, e) => n + e.hours, 0);
       // 表示中の日をもう一度押すと、週の表示に戻る
       return `<button class="ds${k === col ? ' sel' : ''}${diff(t, x) === 0 ? ' today' : ''}" data-action="${k === col ? 'dayback' : 'dayjump'}" data-d="${ymd(x)}" aria-label="${mdw(x)}"${k === col ? ' aria-current="date"' : ''}>
-        <span>${DAYS[x.getDay()]}</span><b class="num">${x.getDate()}</b><i>${h > 0 ? '●' : ''}</i></button>`;
+        <span>${DAYS[x.getDay()]}${levelMark(x)}</span><b class="num">${x.getDate()}</b><i>${h > 0 ? '●' : ''}</i></button>`;
     }).join('');
 
     // 今日、勉強のコマ（25分）の最中だけ、そのコマと重なる予定だけ出し、前後の予定（同じひと続きの診断士のコマも）は隠す。
     // 休憩中や、そのコマを「終わった」にしたあとは隠さない
-    const focus = isT ? timed.find(x => x.p.type === 'study' && !x.done && nowMin >= x.a && nowMin < x.b) || null : null;
+    const focus = isT ? timed.find(x => x.p.type === 'study' && !x.done && !offS(x) && nowMin >= x.a && nowMin < x.b) || null : null;
     const hideOthers = !!focus;
     const lay0 = timed.concat(extD.filter(x => x.a != null));
     const lay = hideOthers ? lay0.filter(x => x.a < focus.b && x.b > focus.a) : lay0;
@@ -856,10 +964,11 @@
     let nowCard;
     const rangeBox = x => { const r = x.p.type === 'study' ? evRange(x) : ''; return r ? `<div class="rg2"><b>今週の範囲</b>${esc(r)}</div>` : ''; };
     if (isT) {
-      const cur = timed.filter(x => nowMin >= x.a && nowMin < x.b).sort((p, q) => (q.p.type === 'study') - (p.p.type === 'study'))[0];
-      const next = timed.filter(x => x.a > nowMin).sort((p, q) => p.a - q.a)[0];
+      const live = timed.filter(x => !offS(x));
+      const cur = live.filter(x => nowMin >= x.a && nowMin < x.b).sort((p, q) => (q.p.type === 'study') - (p.p.type === 'study'))[0];
+      const next = live.filter(x => x.a > nowMin).sort((p, q) => p.a - q.a)[0];
       // 休憩中は、一つ前の勉強のコマをその場で「終わった」にできるようにする
-      const prev = timed.filter(x => x.p.type === 'study' && x.b <= nowMin).sort((p, q) => q.b - p.b)[0];
+      const prev = live.filter(x => x.p.type === 'study' && x.b <= nowMin).sort((p, q) => q.b - p.b)[0];
       const prevBox = !prev ? '' : `<div class="prev">
           <div class="pk">前のコマ</div>
           <div class="pn"><span class="dot" style="background:${prev.c}"></span><span>${esc(evName(prev))}</span><span class="faint num">${hm(prev.a)}〜${hm(prev.b)}</span></div>
@@ -888,12 +997,12 @@
       } else {
         nowCard = `<div class="card side now-card idle">
           <div class="k"><span>今日のコマ</span><span class="clock num" data-clock>${clock()}</span></div>
-          <div class="nm">おしまい</div><div class="s">${study.length ? `${doneN} / ${study.length} コマ終わりました` : '今日は勉強のコマがありません'}</div>${prevBox}</div>`;
+          <div class="nm">${rp.lv === 'rest' || rp.lv === 'ultra' ? 'お休み' : 'おしまい'}</div><div class="s">${todo.length ? `${doneN} / ${todo.length} コマ終わりました` : rp.skip.size ? '今日は勉強を休む日です' : '今日は勉強のコマがありません'}</div>${prevBox}</div>`;
       }
     } else {
       nowCard = `<div class="card side now-card idle">
         <div class="k"><span>${diff(t, d) > 0 ? 'この日の予定' : 'この日の結果'}</span></div>
-        <div class="nm num">${study.length} コマ</div><div class="s">予定 ${fmtH(planH)}h · 講義 ${evs.filter(x => x.p.type === 'lecture').length}コマ</div></div>`;
+        <div class="nm num">${todo.length} コマ</div><div class="s">予定 ${fmtH(planH)}h · 講義 ${evs.filter(x => x.p.type === 'lecture').length}コマ</div></div>`;
     }
 
     const tgt = target(w), act = actual(w), left = diff(t, examD());
@@ -908,12 +1017,13 @@
         <blockquote lang="fr">Allez en avant, et la foi vous viendra.</blockquote>
         <figcaption>前へ進め。確信は後からついてくる。<span>― ダランベール</span></figcaption>
       </figure>
+      ${powerHtml(d, 'side', rp)}
       ${nowCard}
       ${stockBtn(' side')}
       <div class="card side">
         <div class="k"><span>${isT ? '今日' : 'この日'}の勉強</span></div>
         <div class="ringwrap">${ring(planH ? doneH / planH : 0)}<div class="ring-txt"><b class="num">${fmtH(doneH)}</b><small>/ ${fmtH(planH)}h</small></div></div>
-        <div class="s c">${doneN} / ${study.length} コマ完了</div>
+        <div class="s c">${doneN} / ${todo.length} コマ完了</div>
       </div>
       <div class="card side">
         <div class="k"><span>第${w}週</span><span class="faint">${pct(act, tgt)}%</span></div>
@@ -1946,7 +2056,8 @@
   // 今日の勉強のコマ（時間つき・今日に置いてあるもの）
   function todayStudy() {
     const t = today(), days = weekDaysOf(t);
-    return weekEvents(days).filter(x => x.p.type === 'study' && x.a != null && diff(t, x.shown) === 0)
+    const skip = restPlan(t).skip;   // やらなくてよいコマは、終わっても知らせない
+    return weekEvents(days).filter(x => x.p.type === 'study' && x.a != null && diff(t, x.shown) === 0 && !skip.has(`${x.key}|${x.uid}`))
       .sort((p, q) => p.a - q.a);
   }
 
@@ -2309,6 +2420,7 @@
     const key = el.dataset.d, uid = el.dataset.u;
     if (!findUnit(key, uid)) return;
     const day = ui.calDays[target.col], nk = ymd(day);
+    if (!okToPlace(key, uid, day)) return;
     // Shift で選んだコマをまとめて動かす：ドラッグ中に見せた位置（placeFollowers が決めた位置）へ置く
     if (group && group.length) {
       let n = placeUnit(key, uid, nk, target.a) ? 1 : 0;
@@ -2892,6 +3004,9 @@
         const uid = el.dataset.u, on = toggleCheck(el.dataset.d, uid);
         render(); toast(on ? `記録しました（＋${fmtGain(unitHours(uid))}）` : '未完了に戻しました'); break;
       }
+      case 'slp-h': setSlp(el.dataset.d, { h: +el.dataset.v }); ui.slpEdit = null; render(); break;
+      case 'slp-t': ui.slpEdit = el.dataset.d; setSlp(el.dataset.d, { [el.dataset.k]: slpRec(el.dataset.d)[el.dataset.k] ? 0 : 1 }); render(); break;
+      case 'slp-edit': ui.slpEdit = ui.slpEdit === el.dataset.d ? null : el.dataset.d; render(); break;
       case 'sel-clear': ui.sel.clear(); render(); break;
       case 'sel-done': case 'sel-stock': case 'sel-reset': {
         const list = selectedEvs();
