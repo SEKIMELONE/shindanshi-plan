@@ -288,7 +288,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v130';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v131';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -2655,7 +2655,8 @@
       `<button class="chip" data-action="pat" data-p="${i}" aria-pressed="${i === p}">${esc(name)}${i === curPat ? '<span class="cur">●今週</span>' : ''}</button>`).join('');
     const order = ['毎日', '月', '火', '水', '木', '金', '土', '日'];
     const groups = order.map(day => {
-      const rows = SLOTS.filter(s => s.day === day).map(s => {
+      // どの時間割でも空の行（前にあった日曜の「予備」「振り返り」）は出さない。編集中は、書き込めるように出す
+      const rows = SLOTS.filter(s => s.day === day && (ui.edit || PLAN.patterns.some((_, i) => ttCell(s.i, i)))).map(s => {
         const text = ttCell(s.i, p);
         const pt = parseTask(text);
         const idxs = pt.type === 'study' && !isMeta(pt.subj) ? subjectsFor(pt.subj, 1) : [];
@@ -2666,6 +2667,7 @@
           <span class="pd">${esc(s.period || '毎日')}<small>${esc(s.time)}</small></span>
           <span class="tx">${text ? esc(text) : '空き'}${edited ? ' <span class="faint small">（編集済み）</span>' : ''}</span></div>`;
       }).join('');
+      if (!rows) return '';
       const isToday = day === todayChar;
       return `<div class="tt-day${isToday ? ' is-today' : ''}"><h3>${day === '毎日' ? '毎日' : `${day}曜日`}${isToday ? '<span class="pill accent">今日</span>' : ''}</h3>
         <div class="card flush" style="margin:0">${rows}</div></div>`;
