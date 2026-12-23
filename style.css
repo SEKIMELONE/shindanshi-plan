@@ -126,7 +126,6 @@ main { max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) 
 .back-today { display: block; margin: 0 auto; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
 .stats.two { grid-template-columns: repeat(2, 1fr); }
-.top-card { margin: 0 56px 0 0; }   /* 右上の設定ボタンの分をあける */
 .stat { padding: 2px 4px; min-width: 0; }
 .stat + .stat { border-left: 1px solid var(--border); padding-left: 12px; }
 .stat .k { font-size: 11.5px; color: var(--muted); font-weight: 600; }
@@ -137,10 +136,6 @@ main { max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) 
 .since b { color: var(--text); }
 @media (max-width: 639px) { .stat span.since { display: block; margin-left: 0; } }
 
-.banner { display: flex; gap: 10px; align-items: flex-start; border-radius: 12px; padding: 10px 12px; margin: 12px 0; font-size: 13.5px; background: var(--accent-soft); color: var(--text); }
-.banner.exam { background: var(--now-soft); }
-.banner b { color: var(--accent); }
-.banner.exam b { color: var(--now); }
 
 .check { width: 44px; height: 44px; margin: -8px -6px -8px 0; border: 0; background: none; display: grid; place-items: center; }
 .check i { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--border); display: grid; place-items: center; transition: background .15s, border-color .15s; }
@@ -761,8 +756,44 @@ body.on-day .settings-btn { position: fixed; z-index: 7; }
   .wk-area .cal-weekbar { height: 34px; }
 }
 
+/* 週の画面の左のバー（スマホは「貯めたコマ」と同じ上の段）。中身は吹き出しで出す */
+body.on-week .settings-btn { display: none; }
+body.on-week main::before { display: none; }
+.wk-pin { display: flex; align-items: center; gap: 6px; }
+.rail { display: flex; gap: 2px; flex: none; }
+.rl-b { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.rl-b span { font-size: 9.5px; font-weight: 700; line-height: 1; white-space: nowrap; color: var(--text); }
+.rl-ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.rl-b .lv-ic { width: 26px; height: 15px; margin: 2px 0 3px; }
+.rl.lv-low .rl-b, .rl.lv-ultra .rl-b, .rl.hot .rl-b { color: var(--now); }
+.rl.lv-rest .rl-b { color: var(--good); }
+.rl.ask .rl-b::after { content: ""; position: absolute; right: 5px; top: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--now); }
+.rl.open .rl-b { background: var(--accent-soft); }
+.rl-tip { display: none; position: absolute; left: 16px; right: 16px; top: 100%; z-index: 1; cursor: default; }
+.rl.open .rl-tip { display: block; transform: translateY(calc(var(--up, 0px) * -1)); }
+.rl-box { padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); font-size: 13.5px; max-height: calc(100vh - 90px); overflow: auto; }
+.rl-t { display: block; font-size: 13.5px; }
+.rl-p { margin: 6px 0 0; line-height: 1.6; }
+.rl-box .stat .s { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 639px) {
+  .rail { gap: 0; margin-left: -4px; }
+  .rl-b { width: 37px; }
+  .wk-pin .stock-btn { flex: 1; justify-content: center; width: auto; min-width: 0; padding: 4px 8px; gap: 4px; font-size: 12px; white-space: nowrap; }
+  .wk-pin .stock-btn :is(small, i, svg) { display: none; }
+  .wk-pin .stock-btn span { flex: none; }
+}
+@media (min-width: 640px) {
+  .rail { position: absolute; left: -58px; top: 0; width: 50px; flex-direction: column; gap: 4px; }
+  .rl { position: relative; }
+  .rl-b { width: 50px; height: 48px; }
+  .rl-b span { font-size: 10.5px; }
+  .rl-ic { width: 22px; height: 22px; }
+  .rl-tip { left: 100%; right: auto; top: 0; width: 336px; padding-left: 10px; }
+  .rl-tip::before { content: ""; position: absolute; left: 5px; top: 18px; width: 11px; height: 11px; background: var(--surface); border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); transform: translateY(var(--up, 0px)) rotate(45deg); z-index: 1; }
+}
+@media (min-width: 640px) and (max-width: 1239px) { body.on-week main { padding-left: 70px; } }   /* 横に余りがない幅では、バーの分だけカレンダーを右へ寄せる */
+
 /* 臨時のお知らせ（年末までの最低限） */
-.banner.goal { display: block; }
 .goal-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .goal-list li { padding-left: 10px; border-left: 4px solid var(--c, var(--border)); }
 .goal-list b { display: block; font-size: 13.5px; color: var(--text); }
@@ -799,9 +830,8 @@ body.on-day .settings-btn { position: fixed; z-index: 7; }
 .slp-hd .chip { margin-left: auto; flex: none; min-height: 30px; padding: 3px 11px; font-size: 12px; }
 .slp.low .slp-hd b, .slp.ultra .slp-hd b { color: var(--now); }
 .slp.rest .slp-hd b { color: var(--good); }
-.banner.slp > div { flex: 1; min-width: 0; }
-.card.side.slp.low, .card.side.slp.ultra, .banner.slp.low, .banner.slp.ultra { background: color-mix(in srgb, var(--now-soft) 55%, var(--surface)); }
-.card.side.slp.rest, .banner.slp.rest { background: color-mix(in srgb, var(--good-soft) 55%, var(--surface)); }
+.card.side.slp.low, .card.side.slp.ultra { background: color-mix(in srgb, var(--now-soft) 55%, var(--surface)); }
+.card.side.slp.rest { background: color-mix(in srgb, var(--good-soft) 55%, var(--surface)); }
 .slp .slp-why { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .slp-main { margin-top: 8px; }
 .slp-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 4px; font-size: 14px; font-weight: 800; line-height: 1.2; }
@@ -842,11 +872,6 @@ body.on-day .settings-btn { position: fixed; z-index: 7; }
 .lv-note.rest { background: var(--good-soft); }
 .lv-note.rest .lv-ic { color: var(--good); }
 .stk-g summary .lv { padding: 3px 8px; }
-@media (min-width: 640px) {
-  .banner.slp .slp-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 28px; align-items: start; }
-  .banner.slp .slp-do { margin: 0; }
-  .banner.slp .slp-notes { grid-column: 1 / -1; }
-}
 @media (max-width: 639px) {
   .side .slp-h { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .side .slp-form .chip { font-size: 11.5px; padding: 5px 6px; }

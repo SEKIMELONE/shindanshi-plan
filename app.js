@@ -158,11 +158,13 @@
     });
     const f = { cal: () => (ui.day ? renderDay() : renderCal()), week: renderWeek, timetable: renderTimetable, overview: renderOverview }[ui.tab];
     $view.classList.toggle('wide', ui.tab === 'cal');
+    document.body.classList.toggle('on-week', ui.tab === 'cal' && !ui.day);   // 週の画面：設定は左のバーに入れる
     $view.innerHTML = f();
     if (ui.tab === 'cal' && !ui.day && fitHour()) $view.innerHTML = f();   // 画面の高さに合わせて、1時間の高さを決め直す
     document.body.classList.toggle('on-day', ui.tab === 'cal' && !!ui.day);   // 1日の画面：見出しを上に残す（右上の設定ボタンも）
     fitEvents();
     markStuck();
+    placeTip();
     if (ui.tab === 'cal' && ui.scrollNow) {
       ui.scrollNow = false;
       const el = $view.querySelector('.day-main .nowline, .cal-body .nowline'), wk = $view.querySelector('.wk-area'), body = $view.querySelector('.cal-body');
@@ -292,7 +294,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v135';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v136';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -752,7 +754,7 @@
     l.forEach(x => { const nm = x.short.replace(/[①②③④]|（追加）/g, ''); const o = g.get(nm) || { n: 0, c: x.c }; o.n++; g.set(nm, o); });
     return [...g].map(([nm, o]) => `<span class="sc" style="--c:${o.c || 'var(--faint)'}">${esc(nm)}<b class="num">×${o.n}</b></span>`).join('');
   };
-  // 睡眠の入力と、その日の過ごし方。mode：'side'＝1日の画面の右側、'banner'＝週の画面（今日の分だけ）
+  // 睡眠の入力と、その日の過ごし方。mode：'side'＝1日の画面の右側、'tip'＝週の画面の左のバーの吹き出し（今日の分だけ）
   function powerHtml(d, mode, plan) {
     const n = diff(today(), d), k = ymd(d), r = slpRec(k), pl = plan || restPlan(d), lv = pl.lv;
     if (n > 0 && lv !== 'rest') return '';
@@ -760,7 +762,6 @@
     const none = !r.h && !r.sick;
     // 休養の日は判定がいらないので、入力はたたんでおく
     const open = n <= 0 && (ui.slpEdit === k || (n === 0 && none && lv !== 'rest'));
-    if (mode === 'banner' && !open && !lv) return '';
     const form = !open ? '' : `<div class="slp-form">
         <div class="slp-q first">当てはまれば、先に押す</div>
         <div class="slp-t" role="group" aria-label="当てはまるもの">${btn('slp-t', '体調が悪い', ` data-k="sick" aria-pressed="${!!r.sick}"`)}${btn('slp-t', `${n === 0 ? '昨日' : '前の日'}に代打・模試監督などがあった`, ` data-k="hard" aria-pressed="${!!r.hard}"`)}</div>
@@ -795,7 +796,7 @@
     const head = lv ? LEVEL[lv][1] : none ? (n === 0 ? '昨日の睡眠' : '睡眠の記録なし') : 'ふつうの日';
     const edit = n > 0 || (open && none) ? '' : btn('slp-edit', open ? '閉じる' : none ? (lv === 'rest' ? '睡眠を入れる' : '入れる') : '直す');
     const body = `<div class="slp-hd">${lv ? lvIcon(lv) : ''}<b>${head}</b>${edit}</div>${sub ? `<p class="slp-why">${esc(sub)}</p>` : ''}${main ? `<div class="slp-main">${main}</div>` : ''}${form}${mode === 'side' && n === 0 && !open ? bedNote(d) : ''}`;
-    return mode === 'side' ? `<div class="card side slp ${lv}">${body}</div>` : `<div class="banner slp ${lv}"><div>${body}</div></div>`;
+    return mode === 'side' ? `<div class="card side slp ${lv}">${body}</div>` : body;
   }
   // 低電力の日の上限に届いたら、「記録しました」に続けて知らせる
   function doneMsg(txt, d) {
@@ -830,13 +831,40 @@
     const li = g.items.map(x => { const now = late ? x.b : x.a;
       return `<li style="--c:${color(x.s)}"><b>${x.s === OTHER ? '' : `${esc(x.s)}：`}${esc(x.t)}</b>${now ? `<small>今週：${esc(now)}</small>` : ''}</li>`; }).join('');
     const body = `<ul class="goal-list">${li}</ul><p class="goal-note">${esc(g.note)}</p>`;
-    return mode === 'side'
-      ? `<div class="card side goal"><div class="k"><span>${esc(g.title)}</span></div>${body}</div>`
-      : `<div class="banner goal"><div><b>${esc(g.title)}</b>${body}</div></div>`;
+    return mode === 'side' ? `<div class="card side goal"><div class="k"><span>${esc(g.title)}</span></div>${body}</div>` : `<b class="rl-t">${esc(g.title)}</b>${body}`;
   }
 
   // 勉強を始めた日（計画の初日）から試験日までの日数のうち、今日までに過ぎた割合
   const sinceP = () => Math.max(0, Math.min(100, Math.round(diff(startD(), today()) / Math.max(1, diff(startD(), examD())) * 100)));
+
+  // 週の画面の左のバー（スマホは上の段）：印と短い数字だけ出し、中身はカーソルを合わせる（指ならタップする）と吹き出しで出す
+  const RAIL_IC = {
+    moon: '<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/>',
+    exam: '<path d="M6 21V4M6 5h11.5l-2.2 3.7 2.2 3.8H6"/>',
+    total: '<path d="M4.5 19.5h15M7 16v-4M12 16V6M17 16V9.5"/>',
+    goal: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.2l2.8 2.8L16 9.5"/>',
+    memo: '<path d="M5 4.5h14v10L14.5 19.5H5zM8.5 9h7M8.5 12.5h4"/>',
+    gear: '<circle cx="12" cy="12" r="3.1"/><path d="M12 3.5v2.6M12 17.9v2.6M3.5 12h2.6M17.9 12h2.6M6 6l1.8 1.8M16.2 16.2 18 18M18 6l-1.8 1.8M7.8 16.2 6 18"/>',
+  };
+  const railIc = n => `<svg class="rl-ic" viewBox="0 0 24 24" aria-hidden="true">${RAIL_IC[n]}</svg>`;
+  function railHtml(w, cur) {
+    const t = today(), left = diff(t, examD()), note = range(w, 7), ew = examWeek() === w;
+    const cumA = sumTo(actual, cur), total = sumTo(target, N), goal = goalHtml('tip');
+    const lv = restPlan(t).lv, r = slpRec(ymd(t)), ask = !r.h && !r.sick && lv !== 'rest';
+    const exam = left > 0 ? `<span class="num">${left}</span><small>日</small>` : left === 0 ? '今日' : '終了';
+    const item = (k, name, ic, label, body, cls = '') => (!body ? '' : `<div class="rl${cls}${ui.tip && ui.tip.k === k ? ' open' : ''}" data-tip="${k}">
+        <button class="rl-b" type="button" data-action="tip" aria-label="${name}" aria-expanded="${!!(ui.tip && ui.tip.k === k)}">${ic}<span class="num">${label}</span></button>
+        <div class="rl-tip" role="group" aria-label="${name}"><div class="rl-box">${body}</div></div></div>`);
+    return `<div class="rail">
+      ${item('slp', ask ? '今日の睡眠（まだ入れていない）' : '今日の過ごし方', lv ? lvIcon(lv) : railIc('moon'), lv ? { low: '低電力', ultra: '超低電力', rest: '休養' }[lv] : r.h ? `${r.h}h` : '睡眠', `<div class="slp ${lv || ''}">${powerHtml(t, 'tip')}</div>`, `${lv ? ` lv-${lv}` : ''}${ask ? ' ask' : ''}`)}
+      ${item('exam', '試験まで', railIc('exam'), left > 0 ? `${left}日` : left === 0 ? '今日' : '終了', `<div class="stat"><div class="k">試験まで</div><div class="v">${exam}</div>
+        <div class="s">${left > 0 ? `${mdw(examD())} · あと約${Math.round(left / 7)}週` : `${md(examD())}・${md(addDays(examD(), 1))}`}</div>${left > 0 ? `<div class="s since">始めてから<b>${sinceP()}%</b></div>` : ''}</div>${ew ? `<p class="rl-p"><b>この週は1次試験</b>　${mdw(examD())}・${mdw(addDays(examD(), 1))}</p>` : ''}`, ew ? ' hot' : '')}
+      ${item('total', '累計の勉強時間', railIc('total'), `${pct(cumA, total)}%`, `<div class="stat"><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s since">計画全体の<b>${pct(cumA, total)}%</b></div></div>`)}
+      ${item('goal', '最低限の目標', railIc('goal'), '最低限', goal)}
+      ${item('memo', 'この週のメモ', railIc('memo'), 'メモ', note ? `<b class="rl-t">${w === cur ? '今週' : `第${w}週`}のメモ</b><p class="rl-p">${esc(note)}</p>` : '')}
+      <button class="rl-b rl-set" type="button" data-action="settings" aria-label="設定">${railIc('gear')}<span>設定</span></button>
+    </div>`;
+  }
 
   function renderCal() {
     const t = today(), cur = weekOf(t);
@@ -847,16 +875,7 @@
     const todayCol = days.findIndex(d => diff(t, d) === 0);
     $title.textContent = 'カレンダー';
 
-    const left = diff(t, examD());
-    const examTxt = left > 0 ? `<span class="num">${left}</span><small>日</small>` : left === 0 ? '今日' : '終了';
-    const examSub = left > 0 ? `あと約${Math.round(left / 7)}週 <span class="since">始めてから<b>${sinceP()}%</b></span>` : `${md(examD())}・${md(addDays(examD(), 1))}`;
-    const cumA = sumTo(actual, cur), total = sumTo(target, N);
-
-    let banners = (w === cur ? powerHtml(t, 'banner') : '') + goalHtml('banner');
-    if (examWeek() === w) banners += `<div class="banner exam"><b>今週は1次試験</b>　${mdw(examD())}・${mdw(addDays(examD(), 1))}</div>`;
-    const note = range(w, 7);
-    if (note) banners += `<div class="banner"><span><b>今週のメモ</b>　${esc(note)}</span></div>`;
-
+    const rail = railHtml(w, cur);
     const evs = weekEvents(days).filter(showEv);
     const exts = extEvents(days);
     extEnsure(days);
@@ -906,15 +925,8 @@
       .map(([name, r]) => `<li><span class="dot" style="background:${color(name)}"></span><div><div class="nm">${esc(name)}</div><div class="tx">${esc(r)}</div></div></li>`).join('');
 
     return `
-      <div class="card top-card">
-        <div class="stats two">
-          <div class="stat"><div class="k">試験まで</div><div class="v">${examTxt}</div><div class="s">${examSub}</div></div>
-          <div class="stat"><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s since">計画全体の<b>${pct(cumA, total)}%</b></div></div>
-        </div>
-      </div>
-      ${banners}
       <div class="wk-area">
-      <div class="wk-pin">${stockBtn()}</div>
+      <div class="wk-pin">${rail}${stockBtn()}</div>
       <div class="cal" style="--hpx:${HOUR_PX}px">
         <div class="cal-sticky">
           <div class="cal-weekbar">
@@ -3098,8 +3110,40 @@
   });
   document.querySelector('[data-action="settings"]').addEventListener('click', () => { if (closeSheet()) openSettings(); });
 
+  // 左のバーの吹き出し。カーソルなら合わせている間だけ、押すと出したままにする
+  let tipTimer = 0;
+  function setTip(k, pin = false) {
+    clearTimeout(tipTimer);
+    ui.tip = k ? { k, pin } : null;
+    $view.querySelectorAll('.rl').forEach(x => {
+      const on = x.dataset.tip === k;
+      x.classList.toggle('open', on);
+      x.querySelector('.rl-b').setAttribute('aria-expanded', String(on));
+    });
+    placeTip();
+  }
+  function placeTip() {   // 画面の下からはみ出す分だけ上にずらす
+    const b = $view.querySelector('.rl.open .rl-tip');
+    if (!b) return;
+    b.style.setProperty('--up', '0px');
+    const bar = document.querySelector('.tabs').getBoundingClientRect(), rc = b.getBoundingClientRect();
+    const over = rc.bottom + 8 - Math.min(innerHeight, document.body.classList.contains('bar-hidden') ? innerHeight : bar.top);
+    b.style.setProperty('--up', `${Math.max(0, Math.min(over, rc.top - 8)).toFixed(0)}px`);
+  }
+  document.addEventListener('pointerover', e => {
+    if (e.pointerType !== 'mouse' || drag || rz) return;
+    const it = e.target.closest?.('.rl');
+    if (it) { if (!ui.tip || ui.tip.k !== it.dataset.tip) setTip(it.dataset.tip); else clearTimeout(tipTimer); return; }
+    if (ui.tip && !ui.tip.pin) { clearTimeout(tipTimer); tipTimer = setTimeout(() => { if (ui.tip && !ui.tip.pin) setTip(null); }, 160); }
+  });
+  document.documentElement.addEventListener('mouseleave', () => { if (ui.tip && !ui.tip.pin) setTip(null); });
+  document.addEventListener('pointerdown', e => { if (ui.tip && !e.target.closest?.('.rl')) setTip(null); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.tip) setTip(null); });
+
   function onAction(el) {
     const a = el.dataset.action;
+    if (a === 'tip') { const k = el.closest('.rl').dataset.tip; setTip(ui.tip && ui.tip.k === k && ui.tip.pin ? null : k, true); return; }
+    if (ui.tip && !/^slp-/.test(a)) setTip(null);
     const curW = () => ui.week || weekOf(today());
     if (a === 'draft') { $sheet.querySelector('.es-title')?.focus(); return; }
     if (sheetOpen() && a !== 'newev' && !closeSheet()) return;   // ほかの操作をしたら、シートは閉じる
@@ -3140,6 +3184,7 @@
         break;
       }
       case 'adtoggle': ui.adOpen = !ui.adOpen; render(); break;
+      case 'settings': openSettings(); break;
       case 'stock': openStock(); break;
       case 'unmove-week': {
         const keys = new Set((ui.calDays || []).map(ymd));

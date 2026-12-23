@@ -106,9 +106,6 @@
 [data-design="pop"] .bar > i { background: var(--accent); border-radius: 0; }
 [data-design="pop"] .bar.good > i { background: var(--lime); }
 [data-design="pop"] .bar.thin { height: 10px; }
-[data-design="pop"] .banner { border: 2px solid var(--ink); border-radius: var(--radius); background: color-mix(in srgb, var(--lavender) 30%, var(--surface)); box-shadow: var(--pop-sm); }
-[data-design="pop"] .banner.exam { background: color-mix(in srgb, var(--sun) 55%, var(--surface)); }
-[data-design="pop"] .banner b, [data-design="pop"] .banner.exam b { color: var(--text); }
 [data-design="pop"] .check i { border: 2px solid var(--ink); border-radius: 8px; }
 [data-design="pop"] .check[aria-pressed="true"] i, [data-design="pop"] .donebtn[aria-pressed="true"] .check i { background: var(--lime); border-color: var(--ink); }
 [data-design="pop"] .check[aria-pressed="true"] i::after, [data-design="pop"] .donebtn[aria-pressed="true"] .check i::after { border-color: #1d1b3a; }
@@ -271,6 +268,9 @@
 [data-design="pop"] .stk-g ul { border: 2px solid var(--ink); border-left: 6px solid var(--c); }
 [data-design="pop"] .dayhdr .daystrip { background: none; }
 [data-design="pop"] .wk-area .cal-sticky.stuck { box-shadow: inset 0 2px 0 var(--ink); }
-[data-design="pop"] .banner.goal { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 [data-design="pop"] .focus-veil.before { border-bottom: 2px dashed var(--ink); }
 [data-design="pop"] .focus-veil.after { border-top: 2px dashed var(--ink); }
+[data-design="pop"] .rl-box { border: 2px solid var(--ink); border-radius: var(--radius); box-shadow: var(--pop); }
+[data-design="pop"] .rl-b { color: var(--ink); }
+[data-design="pop"] .rl.open .rl-b { background: color-mix(in srgb, var(--sun) 60%, var(--surface)); }
+@media (min-width: 640px) { [data-design="pop"] .rl-tip::before { border-left: 2px solid var(--ink); border-bottom: 2px solid var(--ink); } }
