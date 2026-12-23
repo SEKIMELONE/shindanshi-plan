@@ -551,14 +551,6 @@ dialog.evsheet { border: 0; border-radius: 0; box-shadow: none; background: tran
 /* いまのコマ：形はそのまま、左の線と影の色だけ変える */
 .ev.study.is-now:not(.done) { box-shadow: inset 4px 0 0 var(--now), 0 1px 4px color-mix(in srgb, var(--now) 55%, transparent); }
 
-/* 題名の帯はなくし、設定は右上の丸いボタンだけにする（ページといっしょにスクロールする） */
-.settings-btn { position: absolute; top: calc(env(safe-area-inset-top) + 8px); right: max(12px, env(safe-area-inset-right)); z-index: 6;
-  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--border); background: var(--surface); color: var(--muted); box-shadow: var(--shadow); cursor: pointer; }
-.settings-btn:active { background: var(--surface-2); }
-.settings-btn svg { width: 22px; height: 22px; }
-/* 右上のボタンの下に中身がもぐらないよう、最初の行だけ右をあける */
-main::before { content: ""; float: right; width: 46px; height: 40px; }
-@media (min-width: 900px) { .settings-btn { right: max(16px, calc(50% - 560px)); } }
 
 /* スマホ：読み進めている間は、左下のボタンを下に隠す */
 .nav-all { transition: transform .28s cubic-bezier(.2, .8, .2, 1), translate .2s ease-out, box-shadow .2s ease-out; white-space: nowrap; overflow: hidden; }
@@ -615,7 +607,6 @@ body.bar-hidden .selbar { bottom: calc(env(safe-area-inset-bottom) + 14px); }
 
 /* 1日の画面の見出し（日付・今日・曜日の列）は、スクロールしても全部上に残す */
 
-body.on-day .settings-btn { position: fixed; z-index: 7; }
 
 /* 週の画面：スクロールしても左のバー・週の切り替え・曜日の列を全部上に残す。カレンダーが終わったら離れる */
 .wk-pin { position: sticky; top: 0; z-index: 6; margin: 0 -16px; padding: calc(env(safe-area-inset-top) + 4px) 16px 4px;
@@ -632,8 +623,6 @@ body.on-day .settings-btn { position: fixed; z-index: 7; }
 }
 
 /* 週の画面の左のバー（スマホは上の段）。中身は吹き出しで出す */
-body.on-week .settings-btn { display: none; }
-body.on-week main::before { display: none; }
 .wk-pin { display: flex; align-items: center; gap: 6px; }
 .rail { display: flex; gap: 2px; flex: none; }
 .gear { margin-left: auto; display: grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
@@ -864,8 +853,6 @@ body.on-day main { padding-top: 0; }
 
 /* ---------- 全体の画面：大きさの違うタイルを組み合わせる ---------- */
 body.on-all main { max-width: 1900px; padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 74px); }
-body.on-all main::before { display: none; }
-body.on-all .settings-btn { top: calc(env(safe-area-inset-top) + 14px); right: 14px; border: 0; background: none; box-shadow: none; }
 .bento { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "exam all" "cum cum" "chart chart" "gantt gantt"; }
 .tile { contain: layout paint; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow); padding: 14px 16px; overflow: hidden; }
 .tile .k { font-size: 12.5px; font-weight: 700; color: var(--muted); }
@@ -889,11 +876,6 @@ body.on-all .settings-btn { top: calc(env(safe-area-inset-top) + 14px); right: 1
 .chart-box svg { position: absolute; inset: 0; display: block; overflow: visible; }
 .t-gantt { grid-area: gantt; display: flex; flex-direction: column; gap: 6px; padding: 12px 0 0; }
 .t-gantt .t-h { padding: 0 16px; }
-.g-leg { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
-.g-leg span { display: inline-flex; align-items: center; gap: 5px; }
-.g-leg i { width: 11px; height: 11px; border-radius: 4px; }
-.g-leg i.now { background: var(--today-col); box-shadow: inset 0 0 0 1px var(--border); }
-.g-leg i.exam { box-shadow: inset 0 0 0 2px var(--now); }
 
 .gantt-wrap { flex: 1; min-height: 0; overflow: auto; }
 .gantt { --cw: 18px; --kw: 62px; --lw: 100px; --rh: 24px; display: grid; grid-template-columns: var(--kw) var(--lw) repeat(45, minmax(var(--cw), 1fr)); grid-template-rows: 18px 18px; grid-auto-rows: minmax(var(--rh), 1fr); font-size: 11px; width: max-content; min-width: 100%; min-height: 100%; }
@@ -910,7 +892,6 @@ body.on-all .settings-btn { top: calc(env(safe-area-inset-top) + 14px); right: 1
 .gantt .hd.m { justify-content: flex-start; padding-left: 2px; color: var(--muted); font-size: 10.5px; font-weight: 700; overflow: visible; white-space: nowrap; }
 .gantt .gbar { position: absolute; z-index: 1; top: 18%; bottom: 18%; left: 1px; width: calc((100% + 1px) * var(--n) - 3px); border-radius: 5px; overflow: hidden; }
 .gantt .gbar b { display: block; height: 100%; border-radius: inherit; background: var(--c); }
-.gantt .row-btn { cursor: pointer; }
 .gantt .exam-mark { position: absolute; z-index: 1; inset: 2px 0; border: 2px solid var(--now); border-radius: 5px; }
 
 @media (min-width: 640px) {
@@ -926,7 +907,6 @@ body.on-all .settings-btn { top: calc(env(safe-area-inset-top) + 14px); right: 1
   .t-all { flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; }
   .t-cum { margin-left: 106px; padding: 8px 18px; }
   .t-cum > div:not(.ring) { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-  .t-chart .t-h { padding-right: 38px; }
 }
 /* PC・iPad の横：1画面におさめる。左に4枚、右に縦長のガントチャート。左下のすき間に「カレンダー」のボタンがはまる */
 @media (min-width: 1000px) {
@@ -941,14 +921,11 @@ body.on-all .settings-btn { top: calc(env(safe-area-inset-top) + 14px); right: 1
   .t-all .ring { width: 42px; height: 42px; }
   .t-cum { flex-direction: column; align-items: flex-start; justify-content: space-between; }
   .t-cum .ring { width: 104px; height: 104px; margin: 4px auto 0; }
-  .t-gantt .t-h { padding-right: 60px; }
 }
 @media (min-width: 1000px) and (max-height: 719px) { body.on-all .nav-all { position: absolute; top: calc(env(safe-area-inset-top) + 634px); bottom: auto; } }
 
 /* ---------- 動き ---------- */
 .c-dot { transform-box: fill-box; transform-origin: center; }
-.gantt .row-btn { transition: background .15s; }
-.gantt .row-btn.hov { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .nav-all svg { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
 @media (hover: hover) {
   .nav-all:hover { translate: 0 -2px; }

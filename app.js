@@ -72,7 +72,6 @@
   const pattern = w => S.ov.pattern[w] || W(w).pattern;
   const patIdx = name => Math.max(0, PLAN.patterns.indexOf(name));
   const ttCell = (r, p) => { const k = `${r}-${p}`; return k in S.ov.tt ? S.ov.tt[k] : PLAN.slots[r].c[p]; };
-  const ganttRow = i => ({ ...PLAN.gantt[i], ...(S.ov.gantt[i] || {}) });
   const color = name => PLAN.colors[name] || 'var(--border)';
 
   const SLOTS = PLAN.slots.map((s, i) => {
@@ -265,7 +264,6 @@
   // チャート：タイルが左下のボタンから順に広がり、そのあと数字・輪・線・棒が伸びる
   function chartMotion(go, all, past) {
     all('.tile').forEach(e => { const d = toNav(e); go(e, { opacity: 0, transform: `translate(${d.x}px, ${d.y}px) scale(.9)` }, 460, d.far * 220, 'cubic-bezier(.25, 1.25, .4, 1)'); });
-    go(document.querySelector('.settings-btn'), { opacity: 0, transform: 'rotate(-90deg) scale(.6)' }, 420, 260, SPRING);
     all('.tile .ring-fg').forEach(e => go(e, { strokeDasharray: '0 208' }, 900, 200));
     const line = $view.querySelector('.c-a');
     if (line) { const L = Math.ceil(line.getTotalLength()); go(line, [{ strokeDasharray: `0 ${L}` }, { strokeDasharray: `${L} ${L}` }], 700, 300); }
@@ -408,7 +406,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v160';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v161';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -936,6 +934,7 @@
     goal: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.2l2.8 2.8L16 9.5"/>',
   };
   const railIc = n => `<svg class="rl-ic" viewBox="0 0 24 24" aria-hidden="true">${RAIL_IC[n]}</svg>`;
+  const GEAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>';
   function railHtml(w, cur, day) {
     const t = today(), sd = day && (diff(t, day) < 0 || restPlan(day).lv === 'rest') ? day : t, isT = diff(t, sd) === 0,   // 1日の画面では、その日の睡眠と過ごし方
        left = diff(t, examD()), ew = examWeek() === w;
@@ -1011,7 +1010,7 @@
 
     return `
       <div class="wk-area">
-      <div class="wk-pin">${rail}<button class="gear" type="button" data-action="settings" aria-label="設定">${document.querySelector('.settings-btn').innerHTML}</button></div>
+      <div class="wk-pin">${rail}<button class="gear" type="button" data-action="settings" aria-label="設定">${GEAR}</button></div>
       <div class="cal" style="--hpx:${HOUR_PX}px">
         <div class="cal-sticky">
           <div class="cal-weekbar">
@@ -1216,7 +1215,7 @@
 
     return `
       <div class="wk-area">
-      <div class="wk-pin">${railHtml(w, weekOf(t), d)}<button class="gear" type="button" data-action="settings" aria-label="設定">${document.querySelector('.settings-btn').innerHTML}</button></div>
+      <div class="wk-pin">${railHtml(w, weekOf(t), d)}<button class="gear" type="button" data-action="settings" aria-label="設定">${GEAR}</button></div>
       <div class="cal day" style="--hpx:${DAY_HPX}px">
         <div class="cal-sticky">
           <div class="cal-weekbar">
@@ -2900,7 +2899,7 @@
       <section class="tile t-exam"><div class="k">試験まで</div><div class="v num">${left > 0 ? `${left}<small>日</small>` : left === 0 ? '今日' : '終了'}</div><div class="s">${mdw(examD())} 1日目</div></section>
       <section class="tile t-chart"><div class="t-h"><h2>累計の勉強時間</h2><div class="legend"><span><i></i>実績</span><span><i class="t"></i>目標</span></div></div><div class="chart-box"></div></section>
       <section class="tile t-all">${ring(p2 / 100)}<div><div class="k">計画全体</div><div class="v num">${fmtH(sumTo(actual, N))}<small>/${fmtH(total)}h</small></div><div class="s">第${cur}週 / 全${N}週</div></div></section>
-      <section class="tile t-cum">${ring(p1 / 100)}<div><div class="k">累計（今週まで）</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(cumT)}h</small></div><div class="s">目標の ${p1}%</div></div></section>
+      <section class="tile t-cum">${ring(p1 / 100)}<div><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(cumT)}h</small></div><div class="s">目標の ${p1}%</div></div></section>
       <section class="tile t-gantt">${ganttHtml(cur)}</section>
     </div>`;
   }
@@ -2971,15 +2970,15 @@
       html += `<div class="lbl cat" style="--c:${color(c.name)};grid-row:span ${c.rows.length}"><span>${esc(c.name).replace('情報シ', '情報<wbr>シ').replace('経営・', '経営・<wbr>')}</span></div>`;
       let first = ' g1';
       c.rows.forEach(i => {
-        const g = ganttRow(i), s0 = Math.max(1, g.start);   // 棒は、始まりの週のマスから終わりの週まで1本でかく
-        html += `<div class="lbl row-btn${first}" data-action="edit-gantt" data-i="${i}" role="button" tabindex="0" title="${esc(g.cat)}：${esc(g.label)}（${g.start}〜${g.end}週）"><span>${esc(g.label)}</span></div>`;
+        const g = PLAN.gantt[i], s0 = Math.max(1, g.start);   // 棒は、始まりの週のマスから終わりの週まで1本でかく
+        html += `<div class="lbl${first}" title="${esc(g.cat)}：${esc(g.label)}（${g.start}〜${g.end}週）"><span>${esc(g.label)}</span></div>`;
         for (let w = 1; w <= N; w++) {
-          html += `<div class="${cellCls(w)} row-btn${first}" data-action="edit-gantt" data-i="${i}">${w === s0 && g.end >= s0 ? `<i class="gbar" style="--c:${color(g.cat)};--n:${Math.min(N, g.end) - s0 + 1}"><b></b></i>` : ''}${g.cat === '大学・試験' && w === ew && /1次/.test(g.label) ? '<i class="exam-mark"></i>' : ''}</div>`;
+          html += `<div class="${cellCls(w)}${first}">${w === s0 && g.end >= s0 ? `<i class="gbar" style="--c:${color(g.cat)};--n:${Math.min(N, g.end) - s0 + 1}"><b></b></i>` : ''}${g.cat === '大学・試験' && w === ew && /1次/.test(g.label) ? '<i class="exam-mark"></i>' : ''}</div>`;
         }
         first = '';
       });
     });
-    return `<div class="t-h"><h2>科目別ガントチャート</h2><div class="g-leg"><span><i class="now"></i>今週</span>${ew >= 1 && ew <= N ? `<span><i class="exam"></i>設定の試験日（第${ew}週）</span>` : ''}</div></div>
+    return `<div class="t-h"><h2>科目別ガントチャート</h2></div>
       <div class="gantt-wrap"><div class="gantt">${html}</div></div>`;
   }
 
@@ -3007,29 +3006,9 @@
   });
   $dlg.addEventListener('click', e => { if (e.target === $dlg) $dlg.close(); });
   const fval = name => $form.elements[name]?.value ?? '';
-  const actions = (canReset) => `<div class="dlg-actions">${canReset ? '<button class="btn ghost" data-dlg="reset" type="button">元に戻す</button>' : ''}<span class="spacer"></span>
-    <button class="btn" data-dlg="cancel" type="button">キャンセル</button><button class="btn primary" type="submit">保存</button></div>`;
 
   function setOv(map, key, value, original) {
     if (value === original) delete map[key]; else map[key] = value;
-  }
-
-  function editGantt(i) {
-    const g = ganttRow(i), o = PLAN.gantt[i], edited = i in S.ov.gantt;
-    openDlg(`<h2>${esc(g.cat)}・${esc(g.label)}</h2>
-      <div class="row2">
-        <label class="field"><span>開始週</span><input name="s" type="number" inputmode="numeric" min="1" max="${N}" value="${g.start}"></label>
-        <label class="field"><span>終了週</span><input name="e" type="number" inputmode="numeric" min="1" max="${N}" value="${g.end}"></label>
-      </div>
-      <span class="hint faint small">${edited ? `元の期間：第${o.start}〜${o.end}週` : ''}</span>${actions(edited)}`, act => {
-      if (act === 'reset') delete S.ov.gantt[i];
-      else {
-        const s = parseInt(fval('s'), 10), e = parseInt(fval('e'), 10);
-        if (!(s >= 1 && e <= N && s <= e)) { toast(`1〜${N}の範囲で、開始 ≦ 終了にしてください`); return false; }
-        if (s === o.start && e === o.end) delete S.ov.gantt[i]; else S.ov.gantt[i] = { start: s, end: e };
-      }
-      save(); render(); toast('保存しました');
-    });
   }
 
   function showSetTab(k, focus) {
@@ -3242,15 +3221,9 @@
     document.documentElement.dataset.design = S.settings.design === 'std' ? 'std' : 'pop';   // 見た目：ポップ（標準）／シンプル
   }
 
-  let hov = null;
   $view.addEventListener('mouseover', e => {
     const h = e.target.closest('.dh[data-action="openday"]'), hc = h && matchMedia('(hover: hover)').matches ? [...h.parentNode.querySelectorAll('.dh')].indexOf(h) : -1;
     $view.querySelectorAll('.cal:not(.day) [data-col]').forEach(c => c.classList.toggle('peek', +c.dataset.col === hc));   // 日の見出しに乗せたら、広がる列をうすく光らせる
-    const x = e.target.closest('.gantt .row-btn'), i = x ? x.dataset.i : null;
-    if (i === hov) return;
-    $view.querySelectorAll('.gantt .hov').forEach(c => c.classList.remove('hov'));
-    if (i != null && matchMedia('(hover: hover)').matches) $view.querySelectorAll(`.gantt .row-btn[data-i="${i}"]`).forEach(c => c.classList.add('hov'));
-    hov = i;
   });
   $view.addEventListener('mouseleave', () => $view.querySelectorAll('.peek').forEach(c => c.classList.remove('peek')));
   let leaving = null;
@@ -3266,7 +3239,6 @@
       : [$view.animate([{}, { opacity: 0 }], out)];
     setTimeout(() => { const l = leaving; leaving = null; sw(); l.forEach(k => k.cancel()); }, 110);
   });
-  document.querySelector('[data-action="settings"]').addEventListener('click', () => { if (closeSheet()) openSettings(); });
 
   // 左のバーの吹き出し。カーソルならアイコンに乗っている間だけ出す。押すと出したままになり、中のボタンも使える
   function setTip(k, pin = false) {
@@ -3344,7 +3316,6 @@
         Object.keys(S.moves).forEach(k => { if (keys.has(k.split('|')[0]) && !S.moves[k].stock && !S.moves[k].drop) delete S.moves[k]; });
         save(); render(); toast('この週の移動を元に戻しました'); break;
       }
-      case 'edit-gantt': editGantt(+el.dataset.i); break;
     }
   }
   // 週のメモをその場で書き直す。Enter か、ほかの場所を押すと保存。Esc で取り消し
