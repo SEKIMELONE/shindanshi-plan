@@ -63,7 +63,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
 
-/* ---------- header / tabs ---------- */
+/* ---------- header / 左下のボタン ---------- */
 .top {
   position: sticky; top: 0; z-index: 5;
   background: color-mix(in srgb, var(--bg) 88%, transparent);
@@ -79,18 +79,20 @@ button { cursor: pointer; }
 
 main { max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 8px) 16px calc(var(--tabs-h) + env(safe-area-inset-bottom) + 28px); outline: none; }
 
-.tabs {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
-  display: grid; grid-template-columns: repeat(2, 1fr);
-  height: calc(var(--tabs-h) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px);
-  border-top: 1px solid var(--border);
+/* 左下の「全体」：左上のバー（印だけ）とは別のものとわかるように、枠つきの箱にして離して置く */
+.nav-all { position: fixed; z-index: 5; left: calc(env(safe-area-inset-left) + 10px); bottom: calc(env(safe-area-inset-bottom) + 12px); display: flex; align-items: center; gap: 6px; padding: 9px 14px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 4px 14px rgba(0, 0, 0, .14); font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.nav-all svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nav-all:active { background: var(--surface-2); }
+.nav-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body:not(.on-all) .nav-all .i-cal, body.on-all .nav-all .i-all { display: none; }
+@media (min-width: 640px) {
+  :root { --tabs-h: 0px; }
+  .nav-all { left: 6px; width: 54px; height: 54px; flex-direction: column; justify-content: center; gap: 4px; padding: 0; font-size: 11px; }
+  .nav-all svg { width: 22px; height: 22px; }
+  body.on-all .nav-all { width: 68px; font-size: 10.5px; }
 }
-.tabs button { border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--faint); font-size: 11px; font-weight: 600; }
-.tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tabs button[aria-current="page"] { color: var(--accent); }
+@media (min-width: 640px) and (max-width: 859px) { body.on-all main { padding-left: 84px; } }
 
 /* ---------- building blocks ---------- */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; margin: 12px 0; }
@@ -235,7 +237,7 @@ body.dragging { -webkit-user-select: none; user-select: none; }
 .day-side { position: sticky; top: calc(var(--dayhdr-h, 130px) + 8px); display: flex; flex-direction: column; gap: 10px;
   max-height: calc(100dvh - var(--dayhdr-h, 130px) - 8px - var(--tabs-h) - env(safe-area-inset-bottom) - 12px); overflow-y: auto; scrollbar-width: none;
   transition: max-height .28s cubic-bezier(.2, .8, .2, 1); }
-/* 下のタブが隠れているときは、そのぶん下まで使う（タブの高さで途中が切れて見えないように） */
+/* 左下のボタンが隠れているときは、そのぶん下まで使う */
 body.bar-hidden .day-side { max-height: calc(100dvh - var(--dayhdr-h, 130px) - 8px - env(safe-area-inset-bottom) - 12px); }
 .day-side::-webkit-scrollbar { display: none; }
 .card.side { margin: 0; padding: 12px; }
@@ -582,12 +584,12 @@ dialog.evsheet { border: 0; border-radius: 0; box-shadow: none; background: tran
 main::before { content: ""; float: right; width: 46px; height: 40px; }
 @media (min-width: 900px) { .settings-btn { right: max(16px, calc(50% - 560px)); } }
 
-/* 下のタブ：読み進めている間は下に隠す（右下の＋と読み込み中の表示もいっしょに下がる） */
-.tabs { transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
-body.bar-hidden .tabs { transform: translateY(100%); }
+/* スマホ：読み進めている間は、左下のボタンを下に隠す */
+.nav-all { transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+@media (max-width: 639px) { body.bar-hidden .nav-all { transform: translateY(calc(100% + 24px + env(safe-area-inset-bottom))); } }
 .ext-load { transition: bottom .28s cubic-bezier(.2, .8, .2, 1); }
 body.bar-hidden .ext-load { bottom: calc(env(safe-area-inset-bottom) + 20px); }
-@media (prefers-reduced-motion: reduce) { .tabs, .ext-load { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .nav-all, .ext-load { transition: none; } }
 /* 日の画面の見出し：左は空き（中央の日付がまん中に来るよう、右のボタンと同じ幅） */
 
 .btn.today-on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }

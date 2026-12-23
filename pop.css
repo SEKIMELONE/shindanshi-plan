@@ -70,12 +70,9 @@
 [data-design="pop"] .section-h h2 { color: var(--ink); font-size: 14px; font-weight: 900; }
 [data-design="pop"] .section-h h2 { display: inline-block; background: linear-gradient(transparent 76%, var(--sun) 76%, var(--sun) 96%, transparent 96%); padding: 0 3px; color: var(--ink); }
 
-/* ---------- 下のタブ ---------- */
-[data-design="pop"] .tabs { background: var(--surface); border-top: 2px solid var(--ink); -webkit-backdrop-filter: none; backdrop-filter: none; }
-[data-design="pop"] .tabs button { color: var(--muted); font-weight: 700; }
-[data-design="pop"] .tabs svg { box-sizing: content-box; padding: 2px 14px; border-radius: 999px; border: 2px solid transparent; stroke-width: 2; transition: transform .25s var(--spring); }
-[data-design="pop"] .tabs button[aria-current="page"] { color: var(--ink); }
-[data-design="pop"] .tabs button[aria-current="page"] svg { background: var(--sun); border-color: var(--ink); color: var(--ink); }
+/* ---------- 左下の「全体」 ---------- */
+[data-design="pop"] .nav-all { border: 2px solid var(--ink); box-shadow: var(--pop-sm); color: var(--ink); font-weight: 900; background: color-mix(in srgb, var(--sun) 30%, var(--surface)); }
+[data-design="pop"] .nav-all:active { translate: 2px 2px; box-shadow: 0 0 0 var(--ink); }
 
 /* ---------- カード・ボタン・バッジ ---------- */
 [data-design="pop"] .card { border: 2px solid var(--ink); border-radius: var(--radius); box-shadow: var(--pop); }

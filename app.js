@@ -147,15 +147,19 @@
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';   // 開いたときは前の位置でなく、今の時刻（朝7時）へ動かす
   const ui = { tab: 'cal', calOffset: 0, day: null, scrollNow: true, sel: new Set() };   // sel：Shift で選んだコマ（'元の日付|uid'）
   const $view = document.getElementById('view');
+  const $nav = document.querySelector('.nav-all');
   const $title = document.getElementById('title');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function render() {
     sweepStock();
     applyTheme();
-    document.querySelectorAll('.tabs button').forEach(b => {
-      if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-    });
+    // 左下のボタン：カレンダーでは「全体」へ、全体の画面では「カレンダー」へ戻る
+    const cal = ui.tab === 'cal';
+    $nav.dataset.tab = cal ? 'overview' : 'cal';
+    $nav.setAttribute('aria-label', cal ? '全体の進み具合を開く' : 'カレンダーに戻る');
+    $nav.querySelector('span').textContent = cal ? '全体' : 'カレンダー';
+    document.body.classList.toggle('on-all', !cal);
     const f = { cal: () => (ui.day ? renderDay() : renderCal()), overview: renderOverview }[ui.tab];
     $view.classList.toggle('wide', ui.tab === 'cal');
     document.body.classList.toggle('on-week', ui.tab === 'cal');   // 週と1日の画面：設定は、一緒に上に残る段の右端に置く
@@ -185,7 +189,7 @@
     }
   }
 
-  // 週の画面：「貯めたコマ」から下の6時〜24時が、下のタブの上までに収まる1時間の高さにする。変わったら true
+  // 週の画面：「貯めたコマ」から下の6時〜24時が、画面に収まる1時間の高さにする。変わったら true
   let viewW = 0, viewH = 0;
   function readView() {   // スマホのアドレスバーの出入りくらいの高さの変化では、大きさを変えない
     if (innerWidth === viewW && Math.abs(innerHeight - viewH) <= 100) return false;
@@ -196,7 +200,6 @@
     readView();
     const h = q => { const e = $view.querySelector(q); return e ? e.offsetHeight : 0; };
     if (!$view.clientWidth) return false;
-    // 下のタブはスクロール中は隠れるので、その分は数えない
     const room = viewH - h('.wk-pin') - h('.cal-sticky') - (ui.adOpen ? 70 : 0) - 10, half = v => Math.floor(v * 2) / 2;
     const all = half(room / (MAX_H - MIN_H));        // 6時〜24時が全部入る大きさ
     const main = half(room / (MAX_H - MIN_H - 1));   // 7時〜24時が入る大きさ
@@ -293,7 +296,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v140';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v141';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -3119,18 +3122,10 @@
     document.documentElement.dataset.design = S.settings.design === 'std' ? 'std' : 'pop';   // 見た目：ポップ（標準）／シンプル
   }
 
-  function switchTab(tab) {
-    if (ui.tab === tab) {
-      if (tab === 'cal' && ui.day) { backToWeek(); ui.scrollNow = true; render(); return; }
-      window.scrollTo({ top: 0, behavior: 'smooth' }); return;
-    }
-    ui.tab = tab; ui.scrollNow = tab === 'cal';
+  $nav.addEventListener('click', () => {
+    if (!closeSheet()) return;
+    ui.tab = $nav.dataset.tab; ui.scrollNow = ui.tab === 'cal';
     window.scrollTo(0, 0); render();
-  }
-
-  document.querySelector('.tabs').addEventListener('click', e => {
-    const b = e.target.closest('[data-tab]');
-    if (b && closeSheet()) switchTab(b.dataset.tab);
   });
   document.querySelector('[data-action="settings"]').addEventListener('click', () => { if (closeSheet()) openSettings(); });
 
@@ -3150,8 +3145,8 @@
     const b = $view.querySelector('.rl.open .rl-tip');
     if (!b) return;
     b.style.setProperty('--up', '0px');
-    const bar = document.querySelector('.tabs').getBoundingClientRect(), rc = b.getBoundingClientRect();
-    const over = rc.bottom + 8 - Math.min(innerHeight, document.body.classList.contains('bar-hidden') ? innerHeight : bar.top);
+    const rc = b.getBoundingClientRect();
+    const over = rc.bottom + 8 - innerHeight;
     b.style.setProperty('--up', `${Math.max(0, Math.min(over, rc.top - 8)).toFixed(0)}px`);
   }
   document.addEventListener('pointerover', e => {
@@ -3248,7 +3243,7 @@
 
 
 
-  // 下へ読み進める（指を上にはらう）と下のタブを隠し、少しでも戻る（指を下にはらう）と出す。いちばん上・いちばん下では出しておく
+  // 下へ読み進める（指を上にはらう）と左下のボタンを隠し（スマホだけ）、少しでも戻る（指を下にはらう）と出す。いちばん上・いちばん下では出しておく
   let lastY = scrollY;
   addEventListener('scroll', () => {
     const y = scrollY, dy = y - lastY;
