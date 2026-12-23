@@ -130,8 +130,8 @@
 [data-design="pop"] .ev.done { background: color-mix(in srgb, var(--c, var(--border)) 12%, var(--surface)); border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
 [data-design="pop"] .ev.done::after { color: var(--good); font-weight: 900; }
 [data-design="pop"] .ev.is-now { z-index: 3; }
-[data-design="pop"] .ev.ghost { box-shadow: var(--pop); border: 2px solid var(--ink); }
-[data-design="pop"] .ev.draft { background: var(--c); border: 2px solid var(--ink); box-shadow: var(--pop-sm); }
+[data-design="pop"] .ev.ghost { box-shadow: var(--pop); border: 1.5px solid var(--ink); }
+[data-design="pop"] .ev.draft { background: var(--c); border: 1.5px solid var(--ink); box-shadow: var(--pop-sm); }
 [data-design="pop"] .ev.editing { opacity: .3; }
 [data-design="pop"] .nowline { background: var(--accent); height: 2.5px; }
 [data-design="pop"] .nowline::before { background: var(--accent); border: 2px solid var(--ink); width: 12px; height: 12px; left: -6px; top: -5px; }
