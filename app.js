@@ -408,7 +408,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v156';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v157';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1016,9 +1016,9 @@
       <div class="cal" style="--hpx:${HOUR_PX}px">
         <div class="cal-sticky">
           <div class="cal-weekbar">
-            <button class="navbtn" data-action="calweek" data-v="-1" ${w <= 1 ? 'disabled' : ''} aria-label="前の週">‹</button>
+            <button class="navbtn" data-action="calweek" data-v="-1" ${w <= 1 ? 'disabled' : ''} aria-label="前の週">${icon('back')}</button>
             <div class="wk-mid">${memoHtml(w, '今週のメモを書く'.replace('今週', w === cur ? '今週' : 'この週'))}${w !== cur ? '<button class="wk-now" data-action="calweek" data-v="0">今週に戻る</button>' : ''}</div>
-            <button class="navbtn" data-action="calweek" data-v="1" ${w >= N ? 'disabled' : ''} aria-label="次の週">›</button>
+            <button class="navbtn" data-action="calweek" data-v="1" ${w >= N ? 'disabled' : ''} aria-label="次の週">${icon('fwd')}</button>
           </div>
           <div class="cal-row cal-head"><div class="gutter"></div>${head}</div>
           ${ui.adOpen ? '' : adRow}
@@ -1221,9 +1221,9 @@
       <div class="cal day" style="--hpx:${DAY_HPX}px">
         <div class="cal-sticky">
           <div class="cal-weekbar">
-            <button class="navbtn" data-action="dayshift" data-v="-1" aria-label="前の日">‹</button>
+            <button class="navbtn" data-action="dayshift" data-v="-1" aria-label="前の日">${icon('back')}</button>
             <span class="num">${mdw(d)}<small>　第${w}週</small>${isT ? '' : '<button class="wk-now" data-action="daytoday">今日</button>'}<button class="wk-now back" data-action="dayback">週の表示へ</button></span>
-            <button class="navbtn" data-action="dayshift" data-v="1" aria-label="次の日">›</button>
+            <button class="navbtn" data-action="dayshift" data-v="1" aria-label="次の日">${icon('fwd')}</button>
           </div>
           <div class="cal-row cal-head"><div class="gutter"></div>${head}</div>
           <div class="cal-row1 cal-allday"><div class="gutter">終日</div><div class="ad" data-col="0">${allday.map(x => evHtml(x, '', false, 'day')).join('')}${extD.filter(x => x.a == null).map(x => extHtml(x, '', 'day')).join('')}${draftAd}</div></div>
@@ -1772,6 +1772,7 @@
   }
   const ICON = {
     back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+    fwd: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
     stock: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
     clock: '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8.5"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',

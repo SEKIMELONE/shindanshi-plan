@@ -113,6 +113,8 @@
 [data-design="pop"] .cal { --line: color-mix(in srgb, var(--ink) 11%, transparent); }
 [data-design="pop"] .cal-head, [data-design="pop"] .cal-allday { border-bottom: 2px solid var(--ink); }
 [data-design="pop"] .cal-weekbar { border-bottom: 1.5px solid var(--line); }
+[data-design="pop"] .cal-weekbar .navbtn { border: 2px solid var(--ink); transition: transform .3s var(--spring); }
+[data-design="pop"] .cal-weekbar .navbtn:not(:hover, :active) { background: color-mix(in srgb, var(--sun) 30%, var(--surface)); }
 [data-design="pop"] .dh .dw { font-weight: 700; }
 [data-design="pop"] .dh.sel .dbg { box-shadow: inset 0 0 0 2px var(--ink); }
 [data-design="pop"] .dh.today .dp { box-shadow: inset 0 0 0 2px var(--ink); }
