@@ -707,9 +707,6 @@ body.on-week main::before { display: none; }
 /* 休みのコマ：中を抜いて点線に。「終わった」（取り消し線と ✓）と見分けられるように、線は引かない */
 .cal .ev.study.rest-off:not(.done) { background: var(--surface); border: 1.5px dashed color-mix(in srgb, var(--c) 45%, var(--border)); box-shadow: none; }
 .cal .ev.study.rest-off:not(.done) :is(b, span, small, .tm) { color: var(--faint); font-weight: 500; }
-.off-tag { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 10px; font-weight: 800; line-height: 1; padding: 2px 5px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
-.ev.rest-off:has(.off-tag) b { padding-right: 32px; }
-.cal-body .ev.fit-0 .off-tag { display: none; }
 
 .slp-hd { display: flex; align-items: center; gap: 4px 8px; }
 .slp-hd b { font-size: 16px; font-weight: 800; white-space: nowrap; }
@@ -774,7 +771,6 @@ body.on-week main::before { display: none; }
   .side .slp-hd b { font-size: 15px; }
   .side .slp-hd .chip { padding: 3px 9px; }
   .side .pips { margin-left: 0; flex-basis: 100%; }
-  .cal:not(.day) .off-tag { display: none; }
   .cal:not(.day) .ev.rest-off b { padding-right: 0; }
 }
 
@@ -784,7 +780,6 @@ body.on-week main::before { display: none; }
 .cal:not(.day) .col .ev:is(.short, .tiny) span { display: none; }
 .cal:not(.day) .col .ev.tiny { border-width: 1px; border-radius: 4px; }
 .cal:not(.day) .col .ev.tiny b { font-size: 9px; }
-.cal:not(.day) .col .ev.tiny .off-tag { display: none; }
 .cal:not(.day) .col .ev:is(.short, .tiny).done::after { bottom: auto; top: 50%; transform: translateY(-50%); font-size: 10px; line-height: 1; }
 @media (max-width: 639px) { .cal:not(.day) .col .ev:is(.short, .tiny) { padding: 0 2px; } .cal:not(.day) .col .ev.short b { font-size: 10px; letter-spacing: -.04em; }
   .cal:not(.day) .col .ev:is(.short, .tiny).done::after { right: 1px; font-size: 8px; } }

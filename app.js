@@ -408,7 +408,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v158';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v159';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -736,10 +736,9 @@
     const cls = ['ev', x.p.type, x.done ? 'done' : '', isNow ? 'is-now' : '', x.moved ? 'moved' : '', off ? 'rest-off' : '', x.a != null && x.b - x.a <= 15 ? 'tiny' : x.a != null && x.b - x.a <= 30 ? 'short' : '', ui.sel.has(`${x.key}|${x.uid}`) ? 'picked' : ''].join(' ');
     const when = x.a == null ? '' : ` ${hm(x.a)}〜${hm(x.b)}`;
     const label = `${mdw(x.shown)}${when} ${x.short}${x.done ? '（完了）' : ''}${off ? '（この日はやらなくてよい）' : ''}${x.moved ? '（移動済み）' : ''}`;
-    const offTag = off && !(mode === 'week' && x.lanes > 1) ? '<em class="off-tag">休み</em>' : '';
-    let inner = `<b>${esc(x.short)}</b>${offTag}`;
+    let inner = `<b>${esc(x.short)}</b>`;
     if (mode === 'day') {
-      inner = `${x.a == null ? '' : `<i class="tm num">${hm(x.a)}〜${hm(x.b)}</i>`}<b>${esc(evName(x))}</b>${x.p.type === 'lecture' ? '<span>講義</span>' : ''}${offTag}`;
+      inner = `${x.a == null ? '' : `<i class="tm num">${hm(x.a)}〜${hm(x.b)}</i>`}<b>${esc(evName(x))}</b>${x.p.type === 'lecture' ? '<span>講義</span>' : ''}`;
       // コマの最中は、過ぎた分を少し暗くして、その境目を今の時刻の線にする（高さは moveNow で外の線にそろえる）
       if (isNow && movable && !x.done && x.a != null) inner += '<i class="now-in"></i>';
     }
