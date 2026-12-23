@@ -93,9 +93,7 @@
   [data-design="pop"] .btn:not(.ghost):not([disabled]):hover, [data-design="pop"] .chip:hover, [data-design="pop"] .es-chip:hover {
     transform: translate(-1px, -2px); transition: transform .18s ease-out, box-shadow .18s ease-out; }
     [data-design="pop"] .pill:hover { transform: translateY(-2px); transition: transform .18s ease-out; }
-  [data-design="pop"] .fab:hover { transform: translate(-1px, -3px); transition: transform .18s ease-out, box-shadow .18s ease-out; }
   [data-design="pop"] .btn:not(.ghost):not([disabled]):hover:active, [data-design="pop"] .chip:hover:active, [data-design="pop"] .es-chip:hover:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink); transition-duration: .08s; }
-  [data-design="pop"] .fab:hover:active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
 }
 [data-design="pop"] .pill { border: 1.5px solid var(--ink); background: var(--surface); color: var(--ink); font-weight: 700; }
 [data-design="pop"] .pill.accent { background: var(--sun); color: #1d1b3a; }
@@ -216,9 +214,6 @@
 [data-design="pop"] .es-sel i, [data-design="pop"] .es-calname i { box-shadow: 0 0 0 1.5px var(--ink); }
 
 /* 右下の＋・お知らせ・読み込み中 */
-[data-design="pop"] .fab { background: var(--sun); color: #1d1b3a; border: 2px solid var(--ink); border-radius: 50%; box-shadow: var(--pop); transition: transform .3s var(--spring), box-shadow .3s var(--spring), bottom .28s cubic-bezier(.2, .8, .2, 1); }
-[data-design="pop"] .fab:active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
-[data-design="pop"] .fab svg { stroke-width: 3; }
 [data-design="pop"] #toast { background: var(--ink); color: var(--bg); border: 2px solid var(--ink); font-weight: 700; }
 [data-design="pop"] .ext-load { border: 2px solid var(--ink); box-shadow: var(--pop-sm); color: var(--ink); font-weight: 700; }
 [data-design="pop"] .ext-load i { border-color: var(--surface-2); border-top-color: var(--accent); }
@@ -274,3 +269,5 @@
 [data-design="pop"] .rl-b { color: var(--ink); }
 [data-design="pop"] .rl.open .rl-b { background: color-mix(in srgb, var(--sun) 60%, var(--surface)); }
 @media (min-width: 640px) { [data-design="pop"] .rl-tip::before { border-left: 2px solid var(--ink); border-bottom: 2px solid var(--ink); } }
+[data-design="pop"] .gear { color: var(--ink); }
+@media (min-width: 1240px) { [data-design="pop"] .gear { border: 2px solid var(--ink); box-shadow: var(--pop-sm); } }

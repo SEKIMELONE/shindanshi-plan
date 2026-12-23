@@ -158,7 +158,7 @@
     });
     const f = { cal: () => (ui.day ? renderDay() : renderCal()), week: renderWeek, timetable: renderTimetable, overview: renderOverview }[ui.tab];
     $view.classList.toggle('wide', ui.tab === 'cal');
-    document.body.classList.toggle('on-week', ui.tab === 'cal' && !ui.day);   // 週の画面：設定は左のバーに入れる
+    document.body.classList.toggle('on-week', ui.tab === 'cal' && !ui.day);   // 週の画面：設定は、一緒に上に残る段の右端に置く
     $view.innerHTML = f();
     if (ui.tab === 'cal' && !ui.day && fitHour()) $view.innerHTML = f();   // 画面の高さに合わせて、1時間の高さを決め直す
     document.body.classList.toggle('on-day', ui.tab === 'cal' && !!ui.day);   // 1日の画面：見出しを上に残す（右上の設定ボタンも）
@@ -294,7 +294,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v136';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v137';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -844,7 +844,6 @@
     total: '<path d="M4.5 19.5h15M7 16v-4M12 16V6M17 16V9.5"/>',
     goal: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.2l2.8 2.8L16 9.5"/>',
     memo: '<path d="M5 4.5h14v10L14.5 19.5H5zM8.5 9h7M8.5 12.5h4"/>',
-    gear: '<circle cx="12" cy="12" r="3.1"/><path d="M12 3.5v2.6M12 17.9v2.6M3.5 12h2.6M17.9 12h2.6M6 6l1.8 1.8M16.2 16.2 18 18M18 6l-1.8 1.8M7.8 16.2 6 18"/>',
   };
   const railIc = n => `<svg class="rl-ic" viewBox="0 0 24 24" aria-hidden="true">${RAIL_IC[n]}</svg>`;
   function railHtml(w, cur) {
@@ -862,7 +861,6 @@
       ${item('total', '累計の勉強時間', railIc('total'), `${pct(cumA, total)}%`, `<div class="stat"><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s since">計画全体の<b>${pct(cumA, total)}%</b></div></div>`)}
       ${item('goal', '最低限の目標', railIc('goal'), '最低限', goal)}
       ${item('memo', 'この週のメモ', railIc('memo'), 'メモ', note ? `<b class="rl-t">${w === cur ? '今週' : `第${w}週`}のメモ</b><p class="rl-p">${esc(note)}</p>` : '')}
-      <button class="rl-b rl-set" type="button" data-action="settings" aria-label="設定">${railIc('gear')}<span>設定</span></button>
     </div>`;
   }
 
@@ -921,12 +919,9 @@
       return `<div class="col${k === todayCol ? ' today' : ''}${rps[k].lv ? ` lv-${rps[k].lv}` : ''}" data-col="${k}">${html}${line}${dr}</div>`;
     }).join('');
 
-    const ranges = SUBJ.slice(0, STUDY_N).map((name, i) => [name, range(w, i)]).filter(([, r]) => r)
-      .map(([name, r]) => `<li><span class="dot" style="background:${color(name)}"></span><div><div class="nm">${esc(name)}</div><div class="tx">${esc(r)}</div></div></li>`).join('');
-
     return `
       <div class="wk-area">
-      <div class="wk-pin">${rail}${stockBtn()}</div>
+      <div class="wk-pin">${rail}${stockBtn()}<button class="gear" type="button" data-action="settings" aria-label="設定">${document.querySelector('.settings-btn').innerHTML}</button></div>
       <div class="cal" style="--hpx:${HOUR_PX}px">
         <div class="cal-sticky">
           <div class="cal-weekbar">
@@ -940,9 +935,7 @@
         ${ui.adOpen ? adRow : ''}
         <div class="cal-row cal-body" style="height:${(MAX_H - MIN_H) * HOUR_PX}px"><div class="gutter">${hours.join('')}</div>${cols}</div>
       </div>
-      </div>
-      <div class="section-h"><h2>この週の範囲</h2><button class="btn ghost small" data-action="openweek" data-w="${w}">週の詳細 ›</button></div>
-      <div class="card flush">${ranges ? `<ul class="ranges">${ranges}</ul>` : '<div class="empty-note">この週の範囲はありません。</div>'}</div>${selBar()}${extOn() ? `<button class="fab" data-action="newev" aria-label="予定を追加"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` : ''}`;
+      </div>${selBar()}`;
   }
 
   function toggleCheck(key, uid) {
@@ -1171,7 +1164,7 @@
           </div>
         </div>
         <aside class="day-side" aria-label="この日のまとめ">${side}</aside>
-      </div>${selBar()}${extOn() ? `<button class="fab" data-action="newev" aria-label="予定を追加"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` : ''}`;
+      </div>${selBar()}`;
   }
 
   // 残り時間と時計を1秒ごとに進める（画面全体は描き直さない）
@@ -3146,14 +3139,8 @@
     if (ui.tip && !/^slp-/.test(a)) setTip(null);
     const curW = () => ui.week || weekOf(today());
     if (a === 'draft') { $sheet.querySelector('.es-title')?.focus(); return; }
-    if (sheetOpen() && a !== 'newev' && !closeSheet()) return;   // ほかの操作をしたら、シートは閉じる
+    if (sheetOpen() && !closeSheet()) return;   // ほかの操作をしたら、シートは閉じる
     switch (a) {
-      case 'newev': {   // 右下の＋：今日なら次の30分から、それ以外の日は9時から
-        const t = today(), days = ui.calDays || [t];
-        const day = ui.day ? parse(ui.day) : (days.find(x => diff(t, x) === 0) || days[0]);
-        openAdd(day, diff(t, day) === 0 ? Math.min(nextHalf(), 22 * 60) : 9 * 60, false);
-        break;
-      }
       case 'calweek': {
         const v = +el.dataset.v; ui.calOffset = v === 0 ? 0 : ui.calOffset + v; ui.sel.clear(); render(); break;
       }
@@ -3191,7 +3178,6 @@
         Object.keys(S.moves).forEach(k => { if (keys.has(k.split('|')[0]) && !S.moves[k].stock && !S.moves[k].drop) delete S.moves[k]; });
         save(); render(); toast('この週の移動を元に戻しました'); break;
       }
-      case 'openweek': ui.week = +el.dataset.w || null; ui.tab = 'week'; ui.edit = false; render(); window.scrollTo(0, 0); break;
       case 'week': ui.week = Math.max(1, Math.min(N, curW() + +el.dataset.v)); render(); break;
       case 'goweek': {
         const w = +el.dataset.w; ui.week = w || null; render();
