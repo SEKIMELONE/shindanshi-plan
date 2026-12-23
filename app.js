@@ -154,11 +154,11 @@
   function render() {
     sweepStock();
     applyTheme();
-    // 左下のボタン：カレンダーでは「全体」へ、全体の画面では「カレンダー」へ戻る
-    const cal = ui.tab === 'cal';
+    // 左下のボタン：カレンダーでは「チャート」へ、チャートの画面では「カレンダー」へ戻る
+    const cal = ui.tab === 'cal', navFrom = navShape();
     $nav.dataset.tab = cal ? 'overview' : 'cal';
-    $nav.setAttribute('aria-label', cal ? '全体の進み具合を開く' : 'カレンダーに戻る');
-    $nav.querySelector('span').textContent = cal ? '全体' : 'カレンダー';
+    $nav.setAttribute('aria-label', cal ? 'チャートを開く' : 'カレンダーに戻る');
+    $nav.querySelector('span').textContent = cal ? 'チャート' : 'カレンダー';
     document.body.classList.toggle('on-all', !cal);
     const f = { cal: () => (ui.day ? renderDay() : renderCal()), overview: renderOverview }[ui.tab];
     $view.classList.toggle('wide', ui.tab === 'cal');
@@ -188,6 +188,94 @@
       const g = $view.querySelector('.gantt-wrap');
       if (g) g.scrollLeft = Math.max(0, (weekOf(today()) - 4) * 18);
     }
+    playMotion(navFrom);
+  }
+
+  // ---------- 画面が変わったときの動き ----------
+  // 画面・週・日が変わったときだけ動かす。動いている途中で描き直しても（同期など）、続きから動かす
+  const SPRING = 'cubic-bezier(.34, 1.56, .64, 1)', GLIDE = 'cubic-bezier(.2, .8, .2, 1)', MOTION_MS = 1500;
+  const still = () => document.hidden || !$view.animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let seen = null, mo = null;   // seen：前に出していた画面、mo：いまの動き
+  const view = () => ({ tab: ui.tab, day: ui.tab === 'cal' ? ui.day : null, off: ui.calOffset });
+  function navShape() {   // 左下のボタンの、切り替える前の形
+    if (!seen || seen.tab === ui.tab || still()) return null;
+    const c = getComputedStyle($nav), o = { width: c.width, height: c.height, borderRadius: c.borderRadius };
+    return c.position === 'fixed' ? { ...o, left: c.left, bottom: c.bottom } : o;
+  }
+  function playMotion(navFrom) {
+    const a = seen, b = seen = view();
+    if (!a) return;   // 開いた直後は、すぐ見せる
+    if (a.tab !== b.tab) mo = { type: b.tab === 'cal' ? 'cal' : 'chart' };
+    else if (b.tab === 'cal' && a.day !== b.day) mo = !a.day ? { type: 'open' } : !b.day ? { type: 'close', col: (parse(a.day).getDay() + 6) % 7 } : { type: 'slide', v: a.day < b.day ? 1 : -1 };
+    else if (b.tab === 'cal' && !b.day && a.off !== b.off) mo = { type: 'slide', v: a.off < b.off ? 1 : -1 };
+    else if (!mo || performance.now() - mo.at > MOTION_MS) return;
+    if (still()) { mo = null; return; }
+    if (mo.at == null) mo.at = performance.now();
+    const past = performance.now() - mo.at;
+    const go = (el, from, duration, delay = 0, easing = GLIDE) => {
+      if (!el || past >= duration + delay) return;
+      const k = el.animate(Array.isArray(from) ? from : [from, {}], { duration, delay, easing, fill: 'backwards' });
+      if (past > 1) k.currentTime = past;
+    };
+    const all = q => [...$view.querySelectorAll(q)];
+    if (navFrom) {   // ボタンは、その場で次の形にふくらむ・縮む
+      if (getComputedStyle($nav).position !== 'fixed') { delete navFrom.left; delete navFrom.bottom; }
+      go($nav, navFrom, 420, 0, SPRING);
+      go($nav.querySelector(b.tab === 'cal' ? '.i-all' : '.i-cal'), { opacity: 0, transform: 'scale(.3) rotate(-50deg)' }, 420, 60, SPRING);
+      go($nav.querySelector('span'), { opacity: 0, transform: 'translateY(6px)' }, 260, 90);
+    }
+    if (mo.type === 'chart') return chartMotion(go, all, past);
+    // カレンダー：線はそのまま、中の予定だけを列ごとに少しずらして動かす
+    const v = mo.v || 0, c0 = mo.type === 'close' ? mo.col : v < 0 ? 6 : 0;
+    const from = mo.type === 'slide' ? { opacity: 0, transform: `translateX(${v * 26}px)` } : { opacity: 0, transform: mo.type === 'close' ? 'scale(.92)' : 'translateY(14px)' };
+    for (const col of all('[data-col]')) {
+      const wait = Math.abs(+col.dataset.col - c0) * 24;
+      for (const e of col.querySelectorAll('.ev')) go(e, from, 300, wait);
+    }
+    if (v) go($view.querySelector('.cal-weekbar .num'), { opacity: 0, transform: `translateX(${v * 14}px)` }, 260);
+    if (mo.type === 'slide' && !b.day || mo.type === 'cal') all('.cal-head .dh').forEach((e, i) => go(e, from, 280, Math.abs(i - c0) * 24));
+    if (mo.type === 'open') all('.day-side > *').forEach((e, i) => go(e, { opacity: 0, transform: 'translateY(16px) scale(.97)' }, 380, 60 + i * 60));
+  }
+  function toNav(e) {   // 左下のボタンへの向きと遠さ
+    const n = $nav.getBoundingClientRect(), t = e.getBoundingClientRect();
+    const x = n.x + n.width / 2 - t.x - t.width / 2, y = n.y + n.height / 2 - t.y - t.height / 2;
+    return { x: x * 0.08, y: Math.max(-60, Math.min(60, y * 0.08)), far: Math.min(1, Math.hypot(x, y) / 1100) };
+  }
+  // チャート：タイルが左下のボタンから順に広がり、そのあと数字・輪・線・棒が伸びる
+  function chartMotion(go, all, past) {
+    all('.tile').forEach(e => { const d = toNav(e); go(e, { opacity: 0, transform: `translate(${d.x}px, ${d.y}px) scale(.9)` }, 460, d.far * 220, 'cubic-bezier(.25, 1.25, .4, 1)'); });
+    go(document.querySelector('.settings-btn'), { opacity: 0, transform: 'rotate(-90deg) scale(.6)' }, 420, 260, SPRING);
+    all('.tile .ring-fg').forEach(e => go(e, { strokeDasharray: '0 208' }, 900, 200));
+    const line = $view.querySelector('.c-a');
+    if (line) { const L = Math.ceil(line.getTotalLength()); go(line, [{ strokeDasharray: `0 ${L}` }, { strokeDasharray: `${L} ${L}` }], 700, 300); }
+    go($view.querySelector('.c-t'), { opacity: 0, strokeDashoffset: 70 }, 900, 220);
+    go($view.querySelector('.c-dot'), { opacity: 0, transform: 'scale(0)' }, 420, 900, SPRING);
+    const wrap = $view.querySelector('.gantt-wrap'), W = wrap.clientWidth, x0 = wrap.scrollLeft;
+    const bars = all('.bar-seg, .exam-mark').map(e => [e, Math.max(0, Math.min(1, (e.parentNode.offsetLeft - x0) / W))]);
+    for (const [e, f] of bars) {
+      if (e.className === 'exam-mark') go(e, { opacity: 0, transform: 'scale(2.2)' }, 420, 1000, SPRING);
+      else go(e, { opacity: 0, transform: 'scaleX(0)' }, 220, 220 + f * 620);
+    }
+    // 数字：試験までは計画の始まりから今日まで減らし、時間は0から増やす
+    const t0 = performance.now() - past, left = diff(today(), examD());
+    all('.tile .v').forEach(e => {
+      const n = e.firstChild, end = n && n.nodeType === 3 ? n.nodeValue : '', to = parseFloat(end);
+      if (!(to > 0)) return;
+      const exam = !!e.closest('.t-exam'), a = exam ? Math.max(left, diff(startD(), examD())) : 0, dec = (end.split('.')[1] || '').length;
+      const step = () => {
+        const p = Math.min(1, Math.max(0, (performance.now() - t0 - 160) / 900));
+        n.nodeValue = p >= 1 || still() ? end : (a + (to - a) * (1 - (1 - p) ** 3)).toFixed(dec);
+        if (p < 1 && e.isConnected && !still()) requestAnimationFrame(step);
+      };
+      step();
+      setTimeout(() => { n.nodeValue = end; }, Math.max(0, 1120 - past));   // 描画が間引かれても、最後は必ず正しい数字にする
+    });
+  }
+  addEventListener('visibilitychange', () => { if (document.hidden && mo && ui.tab === 'overview') { mo = null; render(); } });   // 途中で離れても、数字を途中のまま残さない
+  // 終わったコマを、その場でぽんと弾ませる
+  function popSlot(uid, key) {
+    if (still()) return;
+    for (const e of $view.querySelectorAll('.ev.study')) if (e.dataset.u === uid && e.dataset.d === key) e.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.09)' }, { transform: 'scale(1)' }], { duration: 420, easing: SPRING });
   }
 
   // 週の画面：「貯めたコマ」から下の6時〜24時が、画面に収まる1時間の高さにする。変わったら true
@@ -298,7 +386,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v143';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v144';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -993,7 +1081,7 @@
       }
       if (act !== 'toggle') return;
       const on = toggleCheck(key, uid);
-      render();
+      render(); if (on) popSlot(uid, key);
       toast(on ? doneMsg(`記録しました${x.hours ? `（＋${fmtGain(x.hours)}）` : ''}`, x.shown) : '未完了に戻しました');
     });
   }
@@ -2785,7 +2873,7 @@
   // ---------- 全体 ----------
   function renderOverview() {
     const t = today(), cur = weekOf(t);
-    $title.textContent = '全体の進み具合';
+    $title.textContent = 'チャート';
     const left = diff(t, examD());
     const cumA = sumTo(actual, cur), cumT = sumTo(target, cur), total = sumTo(target, N);
     const p1 = pct(cumA, cumT), p2 = pct(sumTo(actual, N), total);
@@ -2833,9 +2921,9 @@
         ${grid.join('')}${months.slice(0, 12).join('')}
         <line x1="${x(cur - 0.5)}" x2="${x(cur - 0.5)}" y1="${pt}" y2="${H - pb}" style="stroke:var(--accent);stroke-width:1;stroke-dasharray:2 3;opacity:.6"/>
         ${ew >= 1 && ew <= N ? `<line x1="${x(ew - 0.5)}" x2="${x(ew - 0.5)}" y1="${pt}" y2="${H - pb}" style="stroke:var(--now);stroke-width:1.5;opacity:.7"/>` : ''}
-        <polyline points="${lt}" style="fill:none;stroke:var(--faint);stroke-width:1.75;stroke-dasharray:4 3"/>
-        <polyline points="${la}" style="fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round"/>
-        <circle cx="${x(cur)}" cy="${y(cumA[cur])}" r="3.5" style="fill:var(--accent)"/>
+        <polyline points="${lt}" class="c-t" style="fill:none;stroke:var(--faint);stroke-width:1.75;stroke-dasharray:4 3"/>
+        <polyline points="${la}" class="c-a" style="fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round"/>
+        <circle class="c-dot" cx="${x(cur)}" cy="${y(cumA[cur])}" r="3.5" style="fill:var(--accent)"/>
       </svg>`;
   }
 
@@ -3129,10 +3217,26 @@
     document.documentElement.dataset.design = S.settings.design === 'std' ? 'std' : 'pop';   // 見た目：ポップ（標準）／シンプル
   }
 
+  let hov = null;
+  $view.addEventListener('mouseover', e => {
+    const x = e.target.closest('.gantt .row-btn'), i = x ? x.dataset.i : null;
+    if (i === hov) return;
+    $view.querySelectorAll('.gantt .hov').forEach(c => c.classList.remove('hov'));
+    if (i != null && matchMedia('(hover: hover)').matches) $view.querySelectorAll(`.gantt .row-btn[data-i="${i}"]`).forEach(c => c.classList.add('hov'));
+    hov = i;
+  });
+  let leaving = null;
   $nav.addEventListener('click', () => {
     if (!closeSheet()) return;
-    ui.tab = $nav.dataset.tab; ui.scrollNow = ui.tab === 'cal';
-    window.scrollTo(0, 0); render();
+    const to = $nav.dataset.tab, sw = () => { ui.tab = to; ui.scrollNow = to === 'cal'; window.scrollTo(0, 0); render(); };
+    if (still()) return sw();
+    if (leaving) return;
+    // いまの画面を、左下のボタンのほうへ短く引っこめてから切り替える
+    const out = { duration: 110, easing: 'ease-in', fill: 'forwards' };
+    leaving = ui.tab === 'overview'
+      ? [...$view.querySelectorAll('.tile')].map(e => { const d = toNav(e); return e.animate([{}, { opacity: 0, transform: `translate(${d.x}px, ${d.y}px) scale(.94)` }], out); })
+      : [$view.animate([{}, { opacity: 0 }], out)];
+    setTimeout(() => { const l = leaving; leaving = null; sw(); l.forEach(k => k.cancel()); }, 110);
   });
   document.querySelector('[data-action="settings"]').addEventListener('click', () => { if (closeSheet()) openSettings(); });
 
@@ -3184,7 +3288,7 @@
       case 'dayback': backToWeek(); ui.scrollNow = true; render(); break;
       case 'quickdone': {
         const uid = el.dataset.u, on = toggleCheck(el.dataset.d, uid);
-        render(); toast(on ? doneMsg(`記録しました（＋${fmtGain(unitHours(uid))}）`, today()) : '未完了に戻しました'); break;
+        render(); if (on) popSlot(uid, el.dataset.d); toast(on ? doneMsg(`記録しました（＋${fmtGain(unitHours(uid))}）`, today()) : '未完了に戻しました'); break;
       }
       case 'slp-h': setSlp(el.dataset.d, { h: +el.dataset.v }); ui.slpEdit = null; render(); break;
       case 'slp-t': ui.slpEdit = el.dataset.d; setSlp(el.dataset.d, { [el.dataset.k]: slpRec(el.dataset.d)[el.dataset.k] ? 0 : 1 }); render(); break;

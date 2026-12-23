@@ -88,7 +88,7 @@ main { max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) 
 body:not(.on-all) .nav-all .i-cal, body.on-all .nav-all .i-all { display: none; }
 @media (min-width: 640px) {
   :root { --tabs-h: 0px; }
-  .nav-all { left: 6px; width: 54px; height: 54px; flex-direction: column; justify-content: center; gap: 4px; padding: 0; font-size: 11px; }
+  .nav-all { left: 6px; width: 54px; height: 54px; flex-direction: column; justify-content: center; gap: 4px; padding: 0; font-size: 10px; }
   .nav-all svg { width: 22px; height: 22px; }
   body.on-all .nav-all { width: 68px; font-size: 10.5px; }
 }
@@ -553,7 +553,7 @@ main::before { content: ""; float: right; width: 46px; height: 40px; }
 @media (min-width: 900px) { .settings-btn { right: max(16px, calc(50% - 560px)); } }
 
 /* スマホ：読み進めている間は、左下のボタンを下に隠す */
-.nav-all { transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+.nav-all { transition: transform .28s cubic-bezier(.2, .8, .2, 1), translate .2s ease-out, box-shadow .2s ease-out; white-space: nowrap; overflow: hidden; }
 @media (max-width: 639px) { body.bar-hidden .nav-all { transform: translateY(calc(100% + 24px + env(safe-area-inset-bottom))); } }
 .ext-load { transition: bottom .28s cubic-bezier(.2, .8, .2, 1); }
 body.bar-hidden .ext-load { bottom: calc(env(safe-area-inset-bottom) + 20px); }
@@ -971,3 +971,18 @@ body.on-all .settings-btn { top: calc(env(safe-area-inset-top) + 14px); right: 1
   .t-gantt .t-h { padding-right: 60px; }
 }
 @media (min-width: 1000px) and (max-height: 719px) { body.on-all .nav-all { position: absolute; top: calc(env(safe-area-inset-top) + 634px); bottom: auto; } }
+
+/* ---------- 動き ---------- */
+.c-dot { transform-box: fill-box; transform-origin: center; }
+.gantt .bar-seg { transform-origin: left center; }
+.gantt .row-btn { transition: background .15s; }
+.gantt .row-btn.hov { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.nav-all svg { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+@media (hover: hover) {
+  .nav-all:hover { translate: 0 -2px; }
+  .nav-all:hover svg { transform: scale(1.14) rotate(-4deg); }
+}
+dialog[open]:not(.evsheet) { animation: dlg-in .3s cubic-bezier(.25, 1.25, .4, 1); }
+dialog[open]:not(.evsheet)::backdrop { animation: fin-in .2s ease-out; }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(18px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { dialog[open]:not(.evsheet), dialog[open]:not(.evsheet)::backdrop { animation: none; } }

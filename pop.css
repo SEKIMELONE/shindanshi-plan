@@ -70,7 +70,7 @@
 [data-design="pop"] .section-h h2 { color: var(--ink); font-size: 14px; font-weight: 900; }
 [data-design="pop"] .section-h h2 { display: inline-block; background: linear-gradient(transparent 76%, var(--sun) 76%, var(--sun) 96%, transparent 96%); padding: 0 3px; color: var(--ink); }
 
-/* ---------- 左下の「全体」 ---------- */
+/* ---------- 左下の「チャート」 ---------- */
 [data-design="pop"] .nav-all { border: 2px solid var(--ink); box-shadow: var(--pop-sm); color: var(--ink); font-weight: 900; background: color-mix(in srgb, var(--sun) 30%, var(--surface)); }
 [data-design="pop"] .nav-all:active { translate: 2px 2px; box-shadow: 0 0 0 var(--ink); }
 
@@ -287,3 +287,4 @@
 [data-design="pop"] .t-cum .ring-fg { stroke: var(--ink); }
 [data-design="pop"] body.on-all .settings-btn { border: 0; box-shadow: none; }
 [data-design="pop"] .gantt .lbl.cat { border-right: 0; }
+@media (hover: hover) { [data-design="pop"] .nav-all:hover:not(:active) { translate: -1px -2px; } }
