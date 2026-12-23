@@ -208,6 +208,7 @@
 [data-design="pop"] .fin-card { border: 3px solid var(--ink); border-radius: 24px; animation: pop-in .5s var(--spring); }
 [data-design="pop"] .fin-big { border: 3px solid var(--ink); box-shadow: var(--pop-sm); color: #fff; }
 [data-design="pop"] .fin-card h2 { font-weight: 900; }
+[data-design="pop"] .ps-go { border: 2px solid var(--ink); }
 [data-design="pop"] .fin-next { border-top: 2px dashed var(--border); }
 [data-design="pop"] .fin-confetti i { background: var(--pc, var(--accent)); border: 2px solid var(--ink); border-radius: 3px; }
 

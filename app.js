@@ -406,7 +406,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v164';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v165';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -924,6 +924,24 @@
     return `<b class="rl-t">${esc(g.title)}</b>${body}`;
   }
 
+  // 姿勢の4週間：1日1回、あご引き5回をやったか。記録は settings の「pose_日付」。期間が終わると自動で出なくなる
+  // 本人と決めたこと：連続日数は出さない（1日抜けてもよい）、期間中は項目を足さない
+  const POSE = { from: '2026-12-23', to: '2027-01-20' };
+  const poseKey = k => `pose_${k}`, poseIn = k => k >= POSE.from && k <= POSE.to, poseOn = k => !!S.settings[poseKey(k)];
+  const POSE_TX = '<b>立ってあご引き5回</b><small>座るときは 奥・足・手</small>';
+  function togglePose(k) { if (poseOn(k)) delete S.settings[poseKey(k)]; else S.settings[poseKey(k)] = 1; save(); }
+  function poseHtml() {
+    const t = ymd(today());
+    if (!poseIn(t)) return '';
+    const days = weekDaysOf(today()).map(ymd), mine = days.filter(poseIn), on = mine.filter(poseOn).length;
+    const dots = days.map((k, i) => { const off = !poseIn(k) || k > t;
+      return `<button class="ps-d${k === t ? ' now' : ''}" type="button" data-action="pose" data-d="${k}" aria-pressed="${poseOn(k)}" aria-label="${mdw(parse(k))}"${off ? ' disabled' : ''}><i></i>${'月火水木金土日'[i]}</button>`; }).join('');
+    // 日曜の振り返り：週5日（途中から始まる週は同じ割合）できていれば継続
+    const sum = t === days[6] ? (on >= Math.ceil(mine.length * 5 / 7) ? '続ける' : 'きっかけの時間を変える') : '';
+    return `<button class="ps-go" type="button" data-action="pose" data-d="${t}" aria-pressed="${poseOn(t)}"><i></i><span>${POSE_TX}</span></button>
+      <div class="ps-w" role="group" aria-label="今週できた日">${dots}</div>${sum ? `<p class="ps-sum"><b class="num">${on}</b>日 → ${sum}</p>` : ''}`;
+  }
+
   // 勉強を始めた日（計画の初日）から試験日までの日数のうち、今日までに過ぎた割合
   const sinceP = () => Math.max(0, Math.min(100, Math.round(diff(startD(), today()) / Math.max(1, diff(startD(), examD())) * 100)));
 
@@ -932,6 +950,7 @@
     moon: '<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/>',
     exam: '<path d="M6 21V4M6 5h11.5l-2.2 3.7 2.2 3.8H6"/>',
     total: '<path d="M4.5 19.5h15M7 16v-4M12 16V6M17 16V9.5"/>',
+    pose: '<circle cx="12" cy="5" r="2.6"/><path d="M12 10.5v5.5M7.5 11.5h9M12 16l-3 5M12 16l3 5"/>',
     goal: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.2l2.8 2.8L16 9.5"/>',
   };
   const railIc = n => `<svg class="rl-ic" viewBox="0 0 24 24" aria-hidden="true">${RAIL_IC[n]}</svg>`;
@@ -951,6 +970,7 @@
         <div class="s">${left > 0 ? `${mdw(examD())} · あと約${Math.round(left / 7)}週` : `${md(examD())}・${md(addDays(examD(), 1))}`}</div>${left > 0 ? `<div class="s since">始めてから<b>${sinceP()}%</b></div>` : ''}</div>${ew ? `<p class="rl-p"><b>この週は1次試験</b>　${mdw(examD())}・${mdw(addDays(examD(), 1))}</p>` : ''}`, ew ? ' hot' : '')}
       ${item('total', '累計の勉強時間', railIc('total'), `${pct(cumA, total)}%`, `<div class="stat"><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s since">計画全体の<b>${pct(cumA, total)}%</b></div></div>`)}
       ${item('goal', '最低限の目標', railIc('goal'), '最低限', goal)}
+      ${item('pose', '姿勢', railIc('pose'), '姿勢', poseHtml(), poseOn(ymd(t)) ? ' lv-full' : '')}
     </div>`;
   }
 
@@ -2542,6 +2562,7 @@
         <h2>${mins}分おつかれさま！</h2>
         <p class="fin-what">${esc(evName(x))}　<span class="num">${hm(x.a)}〜${hm(x.b)}</span></p>
         ${next ? `<p class="fin-next">${next.a - nowMin <= 5 ? '5分休憩' : '休憩'} → 次は <b>${esc(evName(next))}</b>（<span class="num">${hm(next.a)}〜</span>）<br>あと <b class="num" data-cd="${atMin(t, next.a)}">${fmtLeft(atMin(t, next.a) - Date.now())}</b></p>` : `<p class="fin-next">${last ? '低電力の日なので、今日はこれで終わり。あとは休む' : '今日のコマはこれで最後です'}</p>`}
+        ${poseIn(ymd(t)) ? `<button class="ps-go fin-pose" type="button" data-fin="pose" aria-pressed="${poseOn(ymd(t))}"><i></i><span>${POSE_TX}</span></button>` : ''}
         <div class="fin-btns">
           <button class="btn fin-later" type="button" data-fin="close">やってない</button>
           ${x.hours ? '<button class="btn fin-carry" type="button" data-fin="stock">貯めたコマへ</button>' : ''}
@@ -2566,6 +2587,7 @@
     wrap.addEventListener('click', e => {
       const b = e.target.closest('[data-fin]');
       if (!b) return;
+      if (b.dataset.fin === 'pose') { togglePose(ymd(today())); b.setAttribute('aria-pressed', poseOn(ymd(today()))); render(); return; }   // 画面は閉じない
       if (b.dataset.fin === 'done') {
         if (!isDone(x.key, x.u)) toggleCheck(x.key, x.uid);
         render(); toast(doneMsg(`記録しました（＋${fmtGain(x.hours)}）`, today()));
@@ -3296,7 +3318,7 @@
   function onAction(el) {
     const a = el.dataset.action;
     if (a === 'tip') { const k = el.closest('.rl').dataset.tip; setTip(ui.tip && ui.tip.k === k && ui.tip.pin ? null : k, true); return; }
-    if (ui.tip && !/^slp-/.test(a)) setTip(null);
+    if (ui.tip && !/^(slp-|pose$)/.test(a)) setTip(null);
     if (a === 'draft') { $sheet.querySelector('.es-title')?.focus(); return; }
     if (sheetOpen() && !closeSheet()) return;   // ほかの操作をしたら、シートは閉じる
     switch (a) {
@@ -3316,6 +3338,7 @@
       }
       case 'slp-h': setSlp(el.dataset.d, { h: +el.dataset.v }); ui.slpEdit = null; render(); break;
       case 'slp-t': ui.slpEdit = el.dataset.d; setSlp(el.dataset.d, { [el.dataset.k]: slpRec(el.dataset.d)[el.dataset.k] ? 0 : 1 }); render(); break;
+      case 'pose': togglePose(el.dataset.d); render(); break;
       case 'slp-edit': ui.slpEdit = ui.slpEdit === el.dataset.d ? null : el.dataset.d; render(); break;
       case 'sel-clear': ui.sel.clear(); render(); break;
       case 'sel-done': case 'sel-stock': case 'sel-reset': {
