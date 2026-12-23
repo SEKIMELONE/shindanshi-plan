@@ -780,10 +780,6 @@ body.on-day .settings-btn { position: fixed; z-index: 7; }
 .off-tag { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 10px; font-weight: 800; line-height: 1; padding: 2px 5px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
 .ev.rest-off b { padding-right: 32px; }
 .cal-body .ev.fit-0 .off-tag { display: none; }
-/* つなげて見せる睡眠 */
-.cal .col .ev.ext.jn-up { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
-.cal .col .ev.ext.jn-dn { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.cal .col .ev.ext.jn-up > :is(b, span, .tm) { visibility: hidden; }
 
 .slp-hd { display: flex; align-items: center; gap: 4px 8px; }
 .slp-hd b { font-size: 16px; font-weight: 800; white-space: nowrap; }

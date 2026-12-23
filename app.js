@@ -257,10 +257,10 @@
   let hpx = HOUR_PX;                    // いま表示中の画面の1時間の高さ（ドラッグで使う）
   const snap = () => (ui.day ? 5 : 10);  // 移動は10分刻み（大学の時限が10分単位なので）。1日の拡大表示では5分刻み
   const TIMED = SLOTS.filter(s => s.a != null);
-  const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
+  const MIN_H = 0;                      // 夜中の予定も置けるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v126';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v127';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -855,11 +855,11 @@
     for (let h = MIN_H + 1; h < MAX_H; h++) hours.push(`<span class="hl num" style="top:${(h - MIN_H) * HOUR_PX}px">${h}:00</span>`);
     const cols = days.map((_, k) => {
       const mine = evs.filter(x => x.col === k && x.a != null).concat(exts.filter(x => x.col === k && x.a != null));
-      layoutLanes(mine); joinSleep(mine);
+      layoutLanes(mine);
       const html = mine.map(x => {
         const top = (x.a - MIN_H * 60) / 60 * HOUR_PX, hgt = (x.b - x.a) / 60 * HOUR_PX;
         const lw = 100 / x.lanes;
-        const pos = `top:${top.toFixed(1)}px;height:${(hgt - (x.down ? 0 : 2)).toFixed(1)}px;left:calc(${(x.lane * lw).toFixed(3)}% + 2px);width:calc(${lw.toFixed(3)}% - 5px)`;
+        const pos = `top:${top.toFixed(1)}px;height:${(hgt - 2).toFixed(1)}px;left:calc(${(x.lane * lw).toFixed(3)}% + 2px);width:calc(${lw.toFixed(3)}% - 5px)`;
         return x.ext ? extHtml(x, pos, 'week') : evHtml(x, pos, k === todayCol && nowMin >= x.a && nowMin < x.b);
       }).join('');
       const line = k === todayCol && nowMin >= MIN_H * 60 && nowMin <= MAX_H * 60
@@ -1014,7 +1014,7 @@
     const hideOthers = !!focus;
     const lay0 = timed.concat(extD.filter(x => x.a != null));
     const lay = hideOthers ? lay0.filter(x => x.a < focus.b && x.b > focus.a) : lay0;
-    layoutLanes(lay); joinSleep(lay);
+    layoutLanes(lay);
     // 隠している時間帯に斜線だけ出す（文字の印と出すボタンは置かない）
     let veil = '';
     if (hideOthers) {
@@ -1026,7 +1026,7 @@
     for (let h = MIN_H + 1; h < MAX_H; h++) hours.push(`<span class="hl num" style="top:${(h - MIN_H) * DAY_HPX}px">${h}:00</span>`);
     const blocks = lay.map(x => {
       const top = (x.a - MIN_H * 60) / 60 * DAY_HPX, hgt = (x.b - x.a) / 60 * DAY_HPX, lw = 100 / x.lanes;
-      const pos = `top:${top.toFixed(1)}px;height:${(hgt - (x.down ? 0 : 2)).toFixed(1)}px;left:calc(${(x.lane * lw).toFixed(3)}% + 3px);width:calc(${lw.toFixed(3)}% - 7px)`;
+      const pos = `top:${top.toFixed(1)}px;height:${(hgt - 2).toFixed(1)}px;left:calc(${(x.lane * lw).toFixed(3)}% + 3px);width:calc(${lw.toFixed(3)}% - 7px)`;
       return x.ext ? extHtml(x, pos, 'day') : evHtml(x, pos, isT && nowMin >= x.a && nowMin < x.b, 'day');
     }).join('');
     const line = isT && nowMin >= MIN_H * 60 && nowMin <= MAX_H * 60
@@ -1412,6 +1412,8 @@
       .finally(() => { extBusy.delete(key); extLoadShow(); });
   }
 
+  // 「睡眠」「睡眠（7:00起床）」という予定は、アプリには出さない（本人の希望。Googleカレンダーには残る）
+  const SLEEP_EV = /^睡眠\s*([（(].*)?$/;
   // 表示用に、日ごと・時刻（分）に切り分ける。8時より前に終わる予定などは出さない
   function extEvents(days) {
     if (!extOn()) return [];
@@ -1419,7 +1421,7 @@
     if (!c) return [];
     const out = [];
     c.events.forEach((e, n) => days.forEach((d, k) => {
-      if (e._gone) return;
+      if (e._gone || SLEEP_EV.test(e.title || '')) return;
       const d0 = atMin(d, 0), d1 = atMin(addDays(d, 1), 0);
       if (e.end <= d0 || e.start >= d1) return;
       if (e.allDay) { out.push({ ext: true, e, key, n, col: k, a: null, b: null }); return; }
@@ -1432,12 +1434,6 @@
     return out;
   }
 
-  // 「睡眠」が30分ごとに並んでいるところは、1本につなげて見せる（中身は別々の予定のまま。押す・動かすのも1つずつ）
-  function joinSleep(list) {
-    const l = list.filter(x => x.ext && x.a != null && x.lanes === 1 && /^睡眠/.test(x.e.title || '')).sort((p, q) => p.a - q.a);
-    l.forEach((x, i) => { x.up = i > 0 && l[i - 1].b === x.a; x.down = i < l.length - 1 && l[i + 1].a === x.b; });
-    l.forEach((x, i) => { if (!x.up) { let j = i; while (l[j].down) j++; x.runB = l[j].b; x.runT = l[j].e.title; } });
-  }
   // Googleカレンダーの予定の色（番号 → 色）。番号がなければカレンダーの色
   const GCAL_HEX = { 1: '#7986cb', 2: '#33b679', 3: '#8e24aa', 4: '#e67c73', 5: '#f6bf26', 6: '#f4511e', 7: '#039be5', 8: '#616161', 9: '#3f51b5', 10: '#0b8043', 11: '#d50000' };
   // カレンダーに決めてある色の名前（ラベル）。いちばん新しく読んだ週のものを使う
@@ -1458,12 +1454,11 @@
     const col = extColor(x.e);
     if (col) style = `${style};--c:${col}`;
     const e = x.e, when = e.allDay ? '終日' : `${msHm(e.start)}〜${msHm(e.end)}`;
-    const run = x.down && !x.up;   // つなげた睡眠のいちばん上：全体の時間を書く
     const shown = ymd(addDays(parse(x.key), x.col));
     const move = e.eid ? `data-movable="1" data-ext="1" data-day="${shown}" data-a="${x.a ?? ''}" data-dur="${x.a == null ? 0 : x.b - x.a}" data-allday="${x.a == null ? 1 : 0}"` : '';
     const editing = ui.draft && ui.draft.mode === 'edit' && ui.draft.key === x.key && ui.draft.n === x.n;
-    return `<button class="ev ext${col ? ' tint' : ''}${x.up ? ' jn-up' : ''}${x.down ? ' jn-dn' : ''}${editing ? ' editing' : ''}" style="${style}" data-action="ext" data-k="${x.key}" data-n="${x.n}" ${move} aria-label="${esc(`${e.title} ${when}（${e.cal}）`)}">
-      ${mode === 'day' && !e.allDay ? `<i class="tm num">${run ? `${hm(x.a)}〜${hm(x.runB)}` : when}</i>` : ''}<b>${esc(run ? x.runT : e.title)}</b>${mode === 'day' ? `<span>${esc(e.cal)}</span>` : ''}${resizable(x) && !editing ? '<i class="rz up" data-rz="ext" data-edge="top"></i><i class="rz" data-rz="ext"></i>' : ''}</button>`;
+    return `<button class="ev ext${col ? ' tint' : ''}${editing ? ' editing' : ''}" style="${style}" data-action="ext" data-k="${x.key}" data-n="${x.n}" ${move} aria-label="${esc(`${e.title} ${when}（${e.cal}）`)}">
+      ${mode === 'day' && !e.allDay ? `<i class="tm num">${when}</i>` : ''}<b>${esc(e.title)}</b>${mode === 'day' ? `<span>${esc(e.cal)}</span>` : ''}${resizable(x) && !editing ? '<i class="rz up" data-rz="ext" data-edge="top"></i><i class="rz" data-rz="ext"></i>' : ''}</button>`;
   }
 
   // ---------- 自分のカレンダーの予定を書き換える（動かす・名前・削除・追加） ----------
