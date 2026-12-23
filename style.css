@@ -133,9 +133,9 @@ main { max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) 
 .stat .v { font-size: 22px; font-weight: 700; line-height: 1.2; margin-top: 2px; white-space: nowrap; }
 .stat .v small { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-left: 1px; }
 .stat .s { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat .since { margin-left: 8px; }
+.stat span.since { margin-left: 8px; }
 .since b { color: var(--text); }
-@media (max-width: 639px) { .stat .since { display: block; margin-left: 0; } }
+@media (max-width: 639px) { .stat span.since { display: block; margin-left: 0; } }
 
 .banner { display: flex; gap: 10px; align-items: flex-start; border-radius: 12px; padding: 10px 12px; margin: 12px 0; font-size: 13.5px; background: var(--accent-soft); color: var(--text); }
 .banner.exam { background: var(--now-soft); }
