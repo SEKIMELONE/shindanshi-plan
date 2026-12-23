@@ -158,8 +158,6 @@
 [data-design="pop"] .field > span { color: var(--ink); font-weight: 700; }
 [data-design="pop"] .field input, [data-design="pop"] .field textarea, [data-design="pop"] .field select { border: 2px solid var(--ink); border-radius: 8px; background: var(--surface); }
 [data-design="pop"] .field input:focus, [data-design="pop"] .field textarea:focus, [data-design="pop"] .field select:focus { outline: 3px solid var(--sun); outline-offset: 0; border-color: var(--ink); }
-[data-design="pop"] .settings-group { border-top: 2px dashed var(--border); }
-[data-design="pop"] .settings-group h3 { color: var(--ink); font-weight: 900; }
 [data-design="pop"] .sticky-actions { border-color: var(--ink); border-width: 2px; }
 [data-design="pop"] .check-row input { accent-color: var(--accent); }
 [data-design="pop"] .lb-opt { border: 2px solid var(--ink); }
@@ -286,3 +284,17 @@
 [data-design="pop"] .day-side .slp:not(.low):not(.ultra):not(.rest) { background: color-mix(in srgb, var(--sky) 30%, var(--surface)); }
 [data-design="pop"] .day-side .ring-fg { stroke: var(--ink); }
 [data-design="pop"] .day-side .slp-why, [data-design="pop"] .day-side .slp-bed { color: var(--ink); }
+
+/* 設定（v149） */
+[data-design="pop"] .set-card { border: 2px solid var(--ink); }
+[data-design="pop"] .set-card h3 { color: var(--ink); font-weight: 900; }
+[data-design="pop"] :is(.set-row + .set-row, #calpick + .set-row) { border-top: 2px dashed var(--border); }
+[data-design="pop"] .set-row, [data-design="pop"] .set-stat p, [data-design="pop"] .set-tabs button, [data-design="pop"] details.set-card summary { font-weight: 700; }
+[data-design="pop"] .set-tabs button { border: 2px solid transparent; }
+[data-design="pop"] .set-tabs button[aria-selected="true"] { border-color: var(--ink); }
+[data-design="pop"] .set-row > :is(select, input[type="date"]) { border: 2px solid var(--ink); background: var(--surface); font-weight: 700; }
+[data-design="pop"] .set-sw { border: 2px solid var(--ink); background: var(--surface-2); }
+[data-design="pop"] .set-sw::after { top: 2px; left: 2px; width: 19px; height: 19px; background: var(--ink); box-shadow: none; }
+[data-design="pop"] .set-sw:checked { background: var(--sun); }
+[data-design="pop"] .set-seg { border: 2px solid var(--ink); background: var(--surface); }
+[data-design="pop"] .set-foot { border-top: 2px solid var(--ink); }

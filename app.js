@@ -401,7 +401,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v148';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v149';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -2987,7 +2987,8 @@
   const $dlg = document.getElementById('dlg');
   const $form = document.getElementById('dlg-form');
   let dlgHandler = null;
-  function openDlg(html, handler) {
+  function openDlg(html, handler, cls = '') {
+    $dlg.className = cls;
     $form.innerHTML = html;
     dlgHandler = handler;
     $dlg.showModal();
@@ -3031,6 +3032,23 @@
     });
   }
 
+  function showSetTab(k, focus) {
+    $form.querySelectorAll('[data-settab]').forEach(b => {
+      const on = b.dataset.settab === k;
+      b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus();
+      document.getElementById(b.getAttribute('aria-controls')).hidden = !on;
+    });
+    $form.querySelector('.set-main').scrollTop = 0;
+  }
+  $form.addEventListener('click', e => { const b = e.target.closest('[data-settab]'); if (b) showSetTab(b.dataset.settab); });
+  $form.addEventListener('keydown', e => {
+    const b = e.target.closest('[data-settab]'), step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!b || !step) return;
+    e.preventDefault();
+    const l = [...$form.querySelectorAll('[data-settab]')];
+    showSetTab(l[(l.indexOf(b) + step + l.length) % l.length].dataset.settab, true);
+  });
+
   function openSettings() {
     const st = S.settings;
     const editedN = Object.values(S.ov).reduce((n, m) => n + Object.keys(m).length, 0);
@@ -3040,66 +3058,59 @@
     const wkDays = ui.day ? weekDaysOf(parse(ui.day)) : (ui.calDays && ui.calDays.length === 7 ? ui.calDays : weekDaysOf(today()));
     const wkKeys = new Set(wkDays.map(ymd));
     const wkMoves = Object.keys(S.moves).filter(k => wkKeys.has(k.split('|')[0]) && !S.moves[k].carry && isPlace(S.moves[k]));
-    openDlg(`<h2 class="sticky-head">設定<button class="btn ghost small" data-dlg="cancel" type="button" aria-label="閉じる">✕</button></h2>
-      <div class="row2">
-        <label class="field"><span>学習開始日</span><input name="start" type="date" value="${esc(st.start)}" required></label>
-        <label class="field"><span>試験日（1日目）</span><input name="exam" type="date" value="${esc(st.exam)}" required></label>
-      </div>
-      <span class="hint small faint" id="start-hint">開始日は月曜にする（週は月〜日で区切る）。試験日は例年8月の第1土日なので、正式な日程が出たら直す。</span>
-      <label class="check-row"><input name="pomo" type="checkbox" ${st.pomo !== false ? 'checked' : ''}> 90分のコマを25分×3（間に5分休憩）に分け、休憩で減った分を財務・会計の追加コマにする</label>
-      <div class="row2">
-        <label class="field"><span>財務1問（15分）平日</span><select name="daily">${DAILY_TIMES.map(([v, n]) => `<option value="${v}" ${dailyAt(false) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-        <label class="field"><span>財務1問（15分）土日</span><select name="dailyWE">${DAILY_TIMES.map(([v, n]) => `<option value="${v}" ${dailyAt(true) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      </div>
-      <div class="row2">
-        <label class="field"><span>デザイン</span><select name="design">
-          <option value="pop" ${st.design !== 'std' ? 'selected' : ''}>ポップ</option>
-          <option value="std" ${st.design === 'std' ? 'selected' : ''}>シンプル</option></select></label>
-        <label class="field"><span>表示</span><select name="theme">
-          <option value="auto" ${st.theme === 'auto' ? 'selected' : ''}>端末に合わせる</option>
-          <option value="light" ${st.theme === 'light' ? 'selected' : ''}>ライト</option>
-          <option value="dark" ${st.theme === 'dark' ? 'selected' : ''}>ダーク</option></select></label>
-      </div>
-      <div class="settings-group"><h3>Googleカレンダー連携</h3>
-        <p class="small muted">勉強のコマを、Googleカレンダーの専用カレンダー「診断士プラン」に自動で反映します（下の「反映する期間」の分。最初はまとめて送らず、20秒おきに2週ずつ送ります）。動かす・「終わった」にすると、カレンダー側も変わります。勉強の記録もここに保管されるので、スマホとPCの両方で設定すると記録を共有でき、端末のデータが消えても入れ直せば戻ります。</p>
-        <label class="field"><span>ウェブアプリのURL</span><input name="gurl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(st.gcal.url)}"></label>
-        <label class="field"><span>合言葉</span><input name="gtoken" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.gcal.token)}"></label>
-        <label class="field"><span>反映する期間</span><select name="gspan">${GCAL_SPANS.map(([v, n]) => `<option value="${v}" ${(st.gcal.span || 'sem') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-        <label class="field"><span>予定の色（「終わった」はグレー）</span><select name="gcolor">${GCAL_COLORS.map(([v, n]) => `<option value="${v}" ${st.gcal.color === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-        <label class="check-row"><input name="glect" type="checkbox" ${st.gcal.lectures ? 'checked' : ''}> 講義も入れる</label>
-        <div class="field"><span>アプリに表示する自分のカレンダー（読むだけ）</span>
-          <div id="calpick" class="calpick">${(st.gcal.read || []).map(c => `<label class="check-row"><input type="checkbox" name="rcal" value="${esc(c.id)}" data-name="${esc(c.name)}" checked> ${esc(c.name)}</label>`).join('') || '<span class="small faint">まだ選んでいません</span>'}</div>
-          <div class="btns"><button class="btn small" type="button" data-dlg="gcals">カレンダーの一覧を読み込む</button></div>
-        </div>
-        <label class="check-row"><input name="ghide" type="checkbox" ${st.gcal.hideLect ? 'checked' : ''}> カレンダーを表示するときは、時間割の講義を出さない</label>
-        <div class="btns">
-          <button class="btn small" type="button" data-dlg="gtest">接続テスト</button>
-          ${gcalOn() ? '<button class="btn small" type="button" data-dlg="gsync">今すぐ反映</button>' : ''}
-        </div>
-        <p class="small faint${S.gsync.err ? ' warn' : ''}" data-gsync>${gcalOn() ? esc(syncNoteText()) : ''}</p>
-        <details class="small muted"><summary>最初の準備（パソコンで5分くらい）</summary>
+    // 設定は「基本・カレンダー・同期・データ」の4つに分ける。隠れている欄も同じフォームの中にあるので、保存はまとめて1回
+    const row = (label, sub, ctl, cls = '') => `<label class="set-row ${cls}"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span>${ctl}</label>`;
+    const rowBtn = (label, sub, act, txt, cls = '') => `<div class="set-row"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><button class="btn small ${cls}" type="button" data-dlg="${act}" aria-label="${label}">${txt}</button></div>`;
+    const sel = (name, list, cur) => `<select name="${name}">${list.map(([v, n]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+    const seg = (name, label, list, cur) => `<div class="set-row"><span>${label}</span><div class="set-seg" role="radiogroup" aria-label="${label}">${list.map(([v, n]) => `<label><input type="radio" name="${name}" value="${v}" ${v === cur ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`;
+    const swc = (name, on) => `<input class="set-sw" type="checkbox" role="switch" name="${name}" ${on ? 'checked' : ''}>`;
+    const card = (title, body, extra = '') => `<section class="set-card">${title ? `<h3>${title}${extra}</h3>` : ''}${body}</section>`;
+    const calRow = (c, on) => `<label class="set-row"><span>${esc(c.name)}</span><input class="set-sw" type="checkbox" role="switch" name="rcal" value="${esc(c.id)}" data-name="${esc(c.name)}" ${on ? 'checked' : ''}></label>`;
+    const gerr = !!(S.gsync.err || S.gsync.cerr || S.gsync.xerr);
+    const tabs = [
+      ['base', '基本', '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'],
+      ['cal', 'カレンダー', '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'],
+      ['sync', '同期', '<path d="M20 11a8 8 0 0 0-14.3-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4L20 15M20 20v-5h-5"/>'],
+      ['data', 'データ', '<ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/>'],
+    ];
+    const panes = {
+      base: card('見た目', seg('design', 'デザイン', [['pop', 'ポップ'], ['std', 'シンプル']], st.design === 'std' ? 'std' : 'pop')
+          + seg('theme', '明るさ', [['auto', '自動'], ['light', 'ライト'], ['dark', 'ダーク']], ['light', 'dark'].includes(st.theme) ? st.theme : 'auto'))
+        + card('計画', row('学習開始日', '月曜日にする', `<input name="start" type="date" value="${esc(st.start)}">`)
+          + row('試験日（1日目）', '例年は8月の第1土曜', `<input name="exam" type="date" value="${esc(st.exam)}">`)
+          + row('90分のコマを25分×3に分ける', '間に5分休む。減った分は財務・会計の追加コマになる', swc('pomo', st.pomo !== false)))
+        + card('財務1問（15分）', row('平日', '', sel('daily', DAILY_TIMES, dailyAt(false))) + row('土日', '', sel('dailyWE', DAILY_TIMES, dailyAt(true)))),
+      cal: card('アプリに出すカレンダー', `<div id="calpick">${(st.gcal.read || []).map(c => calRow(c, true)).join('') || '<p class="set-note">まだ選んでいません</p>'}</div>`
+          + row('時間割の講義を出さない', 'カレンダーに授業があるとき、二重に出さない', swc('ghide', st.gcal.hideLect)), '<button class="btn small" type="button" data-dlg="gcals">一覧を読み込む</button>')
+        + card('Googleカレンダーに送るコマ', row('送る期間', '', sel('gspan', GCAL_SPANS, st.gcal.span || 'sem'))
+          + row('コマの色', '終わったコマはグレー', sel('gcolor', GCAL_COLORS, st.gcal.color))
+          + row('講義も送る', '', swc('glect', st.gcal.lectures))),
+      sync: card('', `<div class="set-stat">${gcalOn() ? `<p class="${gerr ? 'warn' : ''}" data-gsync>${esc(syncNoteText())}</p><button class="btn small" type="button" data-dlg="gsync">今すぐ反映</button>` : '<p class="off">まだつながっていません</p>'}</div>
+          <p class="set-note">勉強のコマをGoogleカレンダーの「診断士プラン」に送り、記録もGoogleに保管します。同じつなぎ先を入れた端末どうしで、記録がそろいます。</p>`)
+        + `<details class="set-card" ${gcalOn() ? '' : 'open'}><summary>つなぎ先（URLと合言葉）</summary>
+          <label class="field"><span>ウェブアプリのURL</span><input name="gurl" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(st.gcal.url)}"></label>
+          <label class="field"><span>合言葉</span><input name="gtoken" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.gcal.token)}"></label>
+          <button class="btn small" type="button" data-dlg="gtest">接続テスト</button></details>
+        <details class="set-card"><summary>はじめての準備（パソコンで5分くらい）</summary>
           <ol class="steps">
-            <li>連携用スクリプトをコピーする <button class="btn small" type="button" data-dlg="gcopy">スクリプトをコピー</button></li>
-            <li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> で新しいプロジェクトを作り、最初からあるコードを消して貼り付け、保存する</li>
-            <li>上の「実行する関数」で <b>setup</b> を選んで「実行」→ 権限を許可する（「確認されていません」と出たら「詳細」→「移動」）。実行ログの<b>合言葉</b>を控える。カレンダー「診断士プラン」もここで作られる</li>
-            <li>「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」、実行ユーザー「自分」、アクセス「全員」でデプロイし、<b>URL</b>を控える</li>
-            <li>このページに URL と合言葉を入れて「接続テスト」→「保存」</li>
-          </ol>
-        </details>
-      </div>
-      <div class="settings-group"><h3>データ</h3>
-        <p class="small faint">アプリの版：${APP_VER}</p>
-        <p class="small muted">記録はこの端末のブラウザの中だけに保存されます。機種変更やブラウザのデータ削除に備えて、ときどき書き出してください。</p>
-        <div class="btns">
-          <button class="btn small" type="button" data-dlg="export">書き出す</button>
-          <button class="btn small" type="button" data-dlg="import">読み込む</button>
-          ${editedN ? `<button class="btn small" type="button" data-dlg="reset-ov">計画の編集を元に戻す（${editedN}件）</button>` : ''}
-          ${wkMoves.length ? `<button class="btn small" type="button" data-dlg="reset-week-moves">${md(wkDays[0])}〜${md(wkDays[6])}の移動を元に戻す（${wkMoves.length}件）</button>` : ''}
-          ${movesN ? `<button class="btn small" type="button" data-dlg="reset-moves">カレンダーの移動をすべて元に戻す（${movesN}件）</button>` : ''}
-          <button class="btn small danger" type="button" data-dlg="wipe">記録をすべて消す</button>
-        </div>
-      </div>
-      <div class="dlg-actions sticky-actions"><span class="spacer"></span><button class="btn" data-dlg="cancel" type="button">キャンセル</button><button class="btn primary" type="submit">保存</button></div>`, act => {
+          <li>連携用スクリプトをコピーする <button class="btn small" type="button" data-dlg="gcopy">スクリプトをコピー</button></li>
+          <li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> で新しいプロジェクトを作り、最初からあるコードを消して貼り付け、保存する</li>
+          <li>上の「実行する関数」で <b>setup</b> を選んで「実行」→ 権限を許可する（「確認されていません」と出たら「詳細」→「移動」）。実行ログの<b>合言葉</b>を控える。カレンダー「診断士プラン」もここで作られる</li>
+          <li>「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」、実行ユーザー「自分」、アクセス「全員」でデプロイし、<b>URL</b>を控える</li>
+          <li>上の「つなぎ先」に URL と合言葉を入れて「接続テスト」→「保存」</li>
+        </ol></details>`,
+      data: card('バックアップ', rowBtn('記録を書き出す', gcalOn() ? '記録はこの端末とGoogleにあります' : '記録はこの端末の中だけにあります', 'export', '書き出す')
+          + rowBtn('記録を読み込む', 'いまの記録と入れ替わる', 'import', '読み込む'))
+        + (editedN || movesN ? card('元に戻す', (wkMoves.length ? rowBtn(`${md(wkDays[0])}〜${md(wkDays[6])}に動かしたコマ`, `${wkMoves.length}件`, 'reset-week-moves', '戻す') : '')
+          + (movesN ? rowBtn('動かしたコマすべて', `${movesN}件`, 'reset-moves', '戻す') : '')
+          + (editedN ? rowBtn('計画の編集', `${editedN}件`, 'reset-ov', '戻す') : '')) : '')
+        + card('', rowBtn('記録をすべて消す', '元に戻せません。先に書き出しておくと安全', 'wipe', '消す', 'danger'))
+        + `<p class="set-ver">診断士プラン ${APP_VER}</p>`,
+    };
+    openDlg(`<h2 class="set-h">設定</h2>
+      <div class="set-tabs" role="tablist" aria-label="設定の種類">${tabs.map(([k, n, ic], i) => `<button type="button" role="tab" id="set-t-${k}" aria-controls="set-p-${k}" aria-selected="${!i}" tabindex="${i ? -1 : 0}" data-settab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${n}</span>${k === 'sync' && gerr ? '<i class="set-dot" aria-label="うまくいっていません"></i>' : ''}</button>`).join('')}</div>
+      <div class="set-main">${tabs.map(([k], i) => `<div class="set-pane" role="tabpanel" id="set-p-${k}" aria-labelledby="set-t-${k}" ${i ? 'hidden' : ''}>${panes[k]}</div>`).join('')}</div>
+      <div class="set-foot"><button class="btn" data-dlg="cancel" type="button">キャンセル</button><button class="btn primary" type="submit">保存</button></div>`, act => {
       if (act === 'export') { exportData(); return false; }
       if (act === 'gcopy') {
         fetch('gas/Code.gs', { cache: 'no-cache' }).then(r => r.text())
@@ -3109,7 +3120,7 @@
       }
       if (act === 'gcals') {
         const url = fval('gurl').trim(), token = fval('gtoken').trim();
-        if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url) || !token) { toast('URL（https://script.google.com/…）と合言葉を入れてください'); return false; }
+        if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url) || !token) { showSetTab('sync'); $form.querySelector('[name=gurl]').closest('details').open = true; toast('URL（https://script.google.com/…）と合言葉を入れてください'); return false; }
         const prev = S.settings.gcal;
         const checked = new Set([...$form.querySelectorAll('[name=rcal]:checked')].map(i => i.value));
         S.settings.gcal = { ...prev, url, token };
@@ -3117,8 +3128,8 @@
         gcalPost({ op: 'cals' })
           .then(j => {
             if (!j.cals) throw new Error('スクリプトを最新にしてください');
-            $form.querySelector('#calpick').innerHTML = j.cals.map(c => `<label class="check-row"><input type="checkbox" name="rcal" value="${esc(c.id)}" data-name="${esc(c.name)}" ${checked.has(c.id) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('') || '<span class="small faint">カレンダーが見つかりません</span>';
-            toast('表示したいカレンダーにチェックして「保存」');
+            $form.querySelector('#calpick').innerHTML = j.cals.map(c => calRow(c, checked.has(c.id))).join('') || '<p class="set-note">カレンダーが見つかりません</p>';
+            toast('出したいカレンダーをオンにして「保存」');
           })
           .catch(e => toast(`読み込めません：${e.message || e}`))
           .finally(() => { S.settings.gcal = prev; });
@@ -3126,7 +3137,7 @@
       }
       if (act === 'gtest' || act === 'gsync') {
         const url = fval('gurl').trim(), token = fval('gtoken').trim();
-        if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url) || !token) { toast('URL（https://script.google.com/…）と合言葉を入れてください'); return false; }
+        if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url) || !token) { showSetTab('sync'); $form.querySelector('[name=gurl]').closest('details').open = true; toast('URL（https://script.google.com/…）と合言葉を入れてください'); return false; }
         const prev = S.settings.gcal;
         S.settings.gcal = { ...prev, url, token, lectures: !!$form.elements.glect.checked, color: fval('gcolor'), span: fval('gspan') || 'sem' };
         if (act === 'gtest') {
@@ -3162,7 +3173,7 @@
         S = blank(); S.settings.gcal = gcal; save(); render(); toast('消しました'); return;
       }
       const start = fval('start'), exam = fval('exam');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(exam)) { toast('日付を入れてください'); return false; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(exam)) { showSetTab('base'); toast('日付を入れてください'); return false; }
       const gcal = {
         url: fval('gurl').trim(), token: fval('gtoken').trim(), lectures: !!$form.elements.glect.checked, color: fval('gcolor'),
         read: [...$form.querySelectorAll('[name=rcal]:checked')].map(i => ({ id: i.value, name: i.dataset.name })),
@@ -3181,8 +3192,8 @@
         save(); render();
       }
       toast(parse(start).getDay() === 1 ? '保存しました' : '保存しました（開始日が月曜ではありません）');
-    });
-    const $s = $form.elements.start, $h = $form.querySelector('#start-hint');
+    }, 'set-dlg');
+    const $s = $form.elements.start, $h = $form.querySelector('[name=start]').closest('.set-row').querySelector('small');
     const chk = () => { const bad = $s.value && parse($s.value).getDay() !== 1; $h.classList.toggle('warn', !!bad); };
     $s.addEventListener('input', chk); chk();
   }
