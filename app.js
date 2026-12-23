@@ -251,10 +251,11 @@
     go($view.querySelector('.c-t'), { opacity: 0, strokeDashoffset: 70 }, 900, 220);
     go($view.querySelector('.c-dot'), { opacity: 0, transform: 'scale(0)' }, 420, 900, SPRING);
     const wrap = $view.querySelector('.gantt-wrap'), W = wrap.clientWidth, x0 = wrap.scrollLeft;
-    const bars = all('.bar-seg, .exam-mark').map(e => [e, Math.max(0, Math.min(1, (e.parentNode.offsetLeft - x0) / W))]);
-    for (const [e, f] of bars) {
+    // ガントチャートの棒：1本ずつ、枠の中を左からすべらせて出す（形を引きのばさないので、角も線もゆがまない）
+    const bars = all('.gbar, .exam-mark').map(e => [e, Math.max(0, Math.min(1, (e.parentNode.offsetLeft - x0) / W)), e.offsetWidth / W]);
+    for (const [e, f, len] of bars) {
       if (e.className === 'exam-mark') go(e, { opacity: 0, transform: 'scale(2.2)' }, 420, 1000, SPRING);
-      else go(e, { opacity: 0, transform: 'scaleX(0)' }, 220, 220 + f * 620);
+      else go(e.firstChild, { transform: 'translateX(-101%)' }, 480 + Math.min(1, len) * 420, 340 + f * 420, 'cubic-bezier(.3, .7, .2, 1)');
     }
     // 数字：試験までは計画の始まりから今日まで減らし、時間は0から増やす
     const t0 = performance.now() - past, left = diff(today(), examD());
@@ -386,7 +387,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v144';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v145';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -2951,11 +2952,10 @@
       html += `<div class="lbl cat" style="--c:${color(c.name)};grid-row:span ${c.rows.length}"><span>${esc(c.name).replace('情報シ', '情報<wbr>シ').replace('経営・', '経営・<wbr>')}</span></div>`;
       let first = ' g1';
       c.rows.forEach(i => {
-        const g = ganttRow(i);
+        const g = ganttRow(i), s0 = Math.max(1, g.start);   // 棒は、始まりの週のマスから終わりの週まで1本でかく
         html += `<div class="lbl row-btn${first}" data-action="edit-gantt" data-i="${i}" role="button" tabindex="0" title="${esc(g.cat)}：${esc(g.label)}（${g.start}〜${g.end}週）"><span>${esc(g.label)}</span></div>`;
         for (let w = 1; w <= N; w++) {
-          const on = w >= g.start && w <= g.end;
-          html += `<div class="${cellCls(w)} row-btn${first}" data-action="edit-gantt" data-i="${i}">${on ? `<i class="bar-seg${w === g.start ? ' s' : ''}${w === g.end ? ' e' : ''}" style="--c:${color(g.cat)}"></i>` : ''}${g.cat === '大学・試験' && w === ew && /1次/.test(g.label) ? '<i class="exam-mark"></i>' : ''}</div>`;
+          html += `<div class="${cellCls(w)} row-btn${first}" data-action="edit-gantt" data-i="${i}">${w === s0 && g.end >= s0 ? `<i class="gbar" style="--c:${color(g.cat)};--n:${Math.min(N, g.end) - s0 + 1}"><b></b></i>` : ''}${g.cat === '大学・試験' && w === ew && /1次/.test(g.label) ? '<i class="exam-mark"></i>' : ''}</div>`;
         }
         first = '';
       });

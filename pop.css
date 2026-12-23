@@ -150,7 +150,7 @@
 [data-design="pop"] .chip { border: 2px solid var(--ink); color: var(--ink); font-weight: 700; box-shadow: var(--pop-sm); }
 [data-design="pop"] .chip[aria-pressed="true"] { background: var(--sun); color: #1d1b3a; border-color: var(--ink); }
 [data-design="pop"] .chip .cur { color: var(--accent); }
-[data-design="pop"] .gantt .bar-seg { box-shadow: inset 0 0 0 1.5px var(--ink); }
+[data-design="pop"] .gantt .gbar b { box-shadow: inset 0 0 0 1.5px var(--ink); }
 [data-design="pop"] .gantt .lbl { border-right: 2px solid var(--ink); }
 
 /* ---------- ダイアログ・入力 ---------- */

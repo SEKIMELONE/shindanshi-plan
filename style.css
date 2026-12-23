@@ -892,7 +892,7 @@ body.on-all main { max-width: 1900px; padding: calc(env(safe-area-inset-top) + 1
 body.on-all main::before { display: none; }
 body.on-all .settings-btn { top: calc(env(safe-area-inset-top) + 14px); right: 14px; border: 0; background: none; box-shadow: none; }
 .bento { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "exam all" "cum cum" "chart chart" "gantt gantt"; }
-.tile { min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow); padding: 14px 16px; overflow: hidden; }
+.tile { contain: layout paint; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow); padding: 14px 16px; overflow: hidden; }
 .tile .k { font-size: 12.5px; font-weight: 700; color: var(--muted); }
 .tile .v { font-size: 28px; font-weight: 800; line-height: 1.15; white-space: nowrap; }
 .tile .v small { font-size: .5em; font-weight: 700; color: var(--muted); }
@@ -934,11 +934,10 @@ body.on-all .settings-btn { top: calc(env(safe-area-inset-top) + 14px); right: 1
 .gantt .cell.month { border-left-color: var(--border); }
 .gantt .hd { display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 9.5px; min-width: 0; }
 .gantt .hd.m { justify-content: flex-start; padding-left: 2px; color: var(--muted); font-size: 10.5px; font-weight: 700; overflow: visible; white-space: nowrap; }
-.gantt .bar-seg { position: absolute; top: 18%; bottom: 18%; left: -1px; right: 0; background: var(--c); }
-.gantt .bar-seg.s { left: 1px; border-top-left-radius: 5px; border-bottom-left-radius: 5px; }
-.gantt .bar-seg.e { right: 1px; border-top-right-radius: 5px; border-bottom-right-radius: 5px; }
+.gantt .gbar { position: absolute; z-index: 1; top: 18%; bottom: 18%; left: 1px; width: calc((100% + 1px) * var(--n) - 3px); border-radius: 5px; overflow: hidden; }
+.gantt .gbar b { display: block; height: 100%; border-radius: inherit; background: var(--c); }
 .gantt .row-btn { cursor: pointer; }
-.gantt .exam-mark { position: absolute; inset: 2px 0; border: 2px solid var(--now); border-radius: 5px; }
+.gantt .exam-mark { position: absolute; z-index: 1; inset: 2px 0; border: 2px solid var(--now); border-radius: 5px; }
 
 @media (min-width: 640px) {
   body.on-all .nav-all { left: 10px; bottom: calc(env(safe-area-inset-bottom) + 10px); height: 76px; width: 96px; border-radius: 24px; font-size: 12px; }
@@ -974,7 +973,6 @@ body.on-all .settings-btn { top: calc(env(safe-area-inset-top) + 14px); right: 1
 
 /* ---------- 動き ---------- */
 .c-dot { transform-box: fill-box; transform-origin: center; }
-.gantt .bar-seg { transform-origin: left center; }
 .gantt .row-btn { transition: background .15s; }
 .gantt .row-btn.hov { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .nav-all svg { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
