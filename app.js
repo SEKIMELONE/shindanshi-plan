@@ -27,7 +27,7 @@
       checks: s.checks || {},
       moves: s.moves || {},
       swept: Number(s.swept) || 0,   // 貯めたコマへ振り分け済みの週（この週までは終わっている）
-      purged: String(s.purged || ''),   // この日より前のやっていないコマを消し済み
+      purged: String(s.purged || ''),   // 2026-12-08 に、前の計画のコマを消した印（いまは消さない。消した分は 12-23 に貯めたコマへ戻した）
       ov: { plan: ov.plan || {}, target: ov.target || {}, pattern: ov.pattern || {}, tt: ov.tt || {}, gantt: ov.gantt || {} },
     };
   }
@@ -408,7 +408,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v154';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v155';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -566,8 +566,8 @@
   // ---------- 貯めたコマ（終わらなかったコマを入れておくフォルダ） ----------
   // 週が終わったら（日曜の夜が明けて月曜0時になったら）、その週に終わらなかった勉強のコマを自動でここへ移す。
   // 次の週へ積み増さないので、1週間あいてもカレンダーはその週の分だけ。やるときはフォルダから日を選んで入れる
-  // 入れるのは勉強・未完了のコマ。毎日の財務1問（15分）と、予備・振り返りは入れない（その日かぎりのもの）
-  const stockable = x => x.p.type === 'study' && !x.done && x.hours > 0 && x.s.day !== '毎日' && !/^(予備|振り返り)/.test(x.p.subj);
+  // 入れるのは勉強・未完了のコマ。毎日の財務1問（15分）と、予備・振り返りは入れない（その日かぎりのもの）。貯めたコマから入れた財務1問は、終わらなければ戻す
+  const stockable = x => x.p.type === 'study' && !x.done && x.hours > 0 && (x.s.day !== '毎日' || x.carry) && !/^(予備|振り返り)/.test(x.p.subj);
   function stockIt(x) {
     S.moves[moveKey(x.key, x.uid)] = { stock: true, at: ymd(today()) };
   }
@@ -578,31 +578,7 @@
       if ((S.swept || 0) < Math.min(N, rawWeek(today()) - 1) && navigator.onLine && Date.now() - sweepAsk > 60000) { sweepAsk = Date.now(); setTimeout(cloudLoad, 0); }
       return 0;
     }
-    return sweepWeeks() + purgeOld();
-  }
-  // 計画を組み直した日（2026-12-08）より前の、やっていない勉強のコマを一度だけ消す（貯めたコマの中身も）。
-  // 組み直した計画は「どこまで進んだか」で作ったので、前の時間の枠はもうやらない
-  const PURGE_BEFORE = '2026-12-08';
-  function purgeOld() {
-    if (S.purged >= PURGE_BEFORE) return 0;
-    let n = 0;
-    for (const mk in S.moves) {
-      const m = S.moves[mk];
-      if (m && m.stock && mk.slice(0, 10) < PURGE_BEFORE) { S.moves[mk] = { drop: true }; n++; }
-    }
-    const last = Math.min(N, rawWeek(addDays(parse(PURGE_BEFORE), -1)));
-    for (let w = 1; w <= last; w++) {
-      const days = Array.from({ length: 7 }, (_, k) => addDays(weekStart(w), k));
-      weekEvents(days).forEach(x => {
-        if (x.col < 0 || x.col >= 7 || ymd(x.shown) >= PURGE_BEFORE) return;
-        if (x.p.type !== 'study' || x.done) return;
-        S.moves[moveKey(x.key, x.uid)] = { drop: true };
-        n++;
-      });
-    }
-    S.purged = PURGE_BEFORE; save();
-    if (n) setTimeout(() => toast(`計画を組み直す前（12/7まで）のやっていないコマ${n}コマを消しました`), 900);
-    return n;
+    return sweepWeeks();
   }
   function sweepWeeks() {
     const to = Math.min(N, rawWeek(today()) - 1);   // 終わった週（今週の前の週）まで
@@ -2970,14 +2946,16 @@
 
   function chartSvg(cur, Wd, H) {
     const pl = 34, pr = 8, pt = 8, pb = 20;
-    const cumT = [0], cumA = [0];
-    for (let w = 1; w <= N; w++) { cumT.push(cumT[w - 1] + target(w)); cumA.push(cumA[w - 1] + actual(w)); }
-    const maxV = Math.max(cumT[N], cumA[N], 1);
-    const top = Math.ceil(maxV / 250) * 250;
+    const cumA = [0], total = Math.max(sumTo(target, N), 1);
+    for (let w = 1; w <= N; w++) cumA.push(cumA[w - 1] + actual(w));
+    const top = Math.max(total, cumA[N]);   // 目標は、左下の0から右上の計画全体（872h）までの直線
     const x = w => pl + (w / N) * (Wd - pl - pr);
     const y = v => pt + (1 - v / top) * (H - pt - pb);
     const grid = [];
-    for (let v = 0; v <= top; v += top / 4) {
+    const ticks = [0];
+    for (let v = 250; v < top - 60; v += 250) ticks.push(v);
+    ticks.push(Math.round(top));
+    for (const v of ticks) {
       grid.push(`<line x1="${pl}" x2="${Wd - pr}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--border);stroke-width:1"/>`);
       grid.push(`<text x="${pl - 6}" y="${y(v) + 3.5}" text-anchor="end" style="fill:var(--faint);font-size:9.5px">${v}</text>`);
     }
@@ -2987,10 +2965,10 @@
       const m = weekStart(w).getMonth();
       if (m !== last) { months.push(`<text x="${x(w - 1)}" y="${H - 5}" style="fill:var(--faint);font-size:9.5px">${m + 1}月</text>`); last = m; }
     }
-    const lt = cumT.map((v, w) => `${x(w).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    const lt = `${x(0).toFixed(1)},${y(0).toFixed(1)} ${x(N).toFixed(1)},${y(total).toFixed(1)}`;
     const la = cumA.slice(0, cur + 1).map((v, w) => `${x(w).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
     const ew = examWeek();
-    return `<svg viewBox="0 0 ${Wd} ${H}" width="${Wd}" height="${H}" role="img" aria-label="累計の勉強時間。今週まで実績 ${fmtH(cumA[cur])} 時間、目標 ${fmtH(cumT[cur])} 時間">
+    return `<svg viewBox="0 0 ${Wd} ${H}" width="${Wd}" height="${H}" role="img" aria-label="累計の勉強時間。今週まで実績 ${fmtH(cumA[cur])} 時間、目標は計画全体の ${fmtH(total)} 時間まで直線">
         ${grid.join('')}${months.slice(0, 12).join('')}
         <line x1="${x(cur - 0.5)}" x2="${x(cur - 0.5)}" y1="${pt}" y2="${H - pb}" style="stroke:var(--accent);stroke-width:1;stroke-dasharray:2 3;opacity:.6"/>
         ${ew >= 1 && ew <= N ? `<line x1="${x(ew - 0.5)}" x2="${x(ew - 0.5)}" y1="${pt}" y2="${H - pb}" style="stroke:var(--now);stroke-width:1.5;opacity:.7"/>` : ''}
