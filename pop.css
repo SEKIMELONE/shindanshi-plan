@@ -269,4 +269,3 @@
 [data-design="pop"] .rl.open .rl-b { background: color-mix(in srgb, var(--sun) 60%, var(--surface)); }
 @media (min-width: 640px) { [data-design="pop"] .rl-tip::before { border-left: 2px solid var(--ink); border-bottom: 2px solid var(--ink); } }
 [data-design="pop"] .gear { color: var(--ink); }
-@media (min-width: 1240px) { [data-design="pop"] .gear { border: 2px solid var(--ink); box-shadow: var(--pop-sm); } }

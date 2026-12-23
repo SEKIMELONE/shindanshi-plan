@@ -790,12 +790,8 @@ body.on-week main::before { display: none; }
   .wk-area .cal-weekbar { padding-right: 40px; }
   .wk-pin .stock-btn { right: 86px; }
 }
-@media (min-width: 1240px) {  /* 横に余りがあれば、カレンダーの外の右上 */
-  .gear { right: -56px; top: 0; width: 42px; height: 42px; border: 1px solid var(--border); background: var(--surface); }
-  .wk-area .cal-weekbar { padding-right: 2px; }
-  .wk-pin .stock-btn { right: 46px; }
-}
-@media (min-width: 640px) and (max-width: 1239px) { body.on-week main { padding-left: 70px; } }   /* 横に余りがない幅では、バーの分だけカレンダーを右へ寄せる */
+/* 左はバーの分だけ、右は少しだけあけて、画面の幅いっぱいまでカレンダーを広げる */
+@media (min-width: 640px) { body.on-week main { max-width: 1720px; padding-left: 66px; padding-right: 12px; } }
 
 /* 臨時のお知らせ（年末までの最低限） */
 .goal-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
