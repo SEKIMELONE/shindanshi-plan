@@ -173,6 +173,7 @@
     }
     gcalSchedule();
     if (typeof placeSheet === 'function' && $sheet.open) placeSheet();
+    if (ui.tab === 'timetable') showPat();
     if (ui.tab === 'overview') {
       const g = $view.querySelector('.gantt-wrap');
       if (g) g.scrollLeft = Math.max(0, (weekOf(today()) - 4) * 18);
@@ -259,7 +260,7 @@
   const MIN_H = 0;                      // 夜中の睡眠も見えるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v125';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v126';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -516,14 +517,20 @@
       `<button class="chip" type="button" data-dlg="sday:${v}" aria-pressed="${v === ui.stockDay}"${past ? ' disabled' : ''}>${dayName(d)}<small>（${rest ? '休養' : DAYS[d.getDay()]}）</small></button>`).join('');
     const wk = weekOf(shown[0]);
     const dayHead = `入れる日<small class="faint">（第${wk}週 ${md(shown[0])}〜${md(shown[6])}）</small>`;
-    const dayField = ok.length ? `<div class="field"><span>${dayHead}</span><div class="chips stk-days" role="group" aria-label="入れる日">${chips}</div></div>`
-      : '';
+    // 選んだ日が低電力・超低電力の日なら、その日に入れてよい科目を先に並べる
+    const srp = ui.stockDay ? restPlan(parse(ui.stockDay)) : null, slv = srp && srp.lv;
+    const blocked = nm => slv === 'ultra' || (slv === 'low' && (srp.done >= srp.cap || nm === FIN_SUBJ || (nm === ECO_SUBJ && !srp.eco) || nm === OTHER));
+    if (slv === 'low') groups.sort((a, b) => blocked(a.name) - blocked(b.name) || (a.name === ECO_SUBJ) - (b.name === ECO_SUBJ) || SUBJ.indexOf(a.name) - SUBJ.indexOf(b.name));
+    const lvMsg = slv !== 'low' && slv !== 'ultra' ? '' : `<p class="lv-note ${slv}">${lvIcon(slv)}<span>${dayName(parse(ui.stockDay))}は${LEVEL[slv][1]}。${slv === 'ultra' ? '診断士のコマは入れない'
+      : srp.done >= srp.cap ? '今日の分は終わっているので、足さない' : srp.need ? `あと${srp.need}コマ入れる。${READ_ONLY}` : 'やるコマはもう足りているので、足さなくてよい'}</span></p>`;
+    const dayField = ok.length ? `<div class="field"><span>${dayHead}</span><div class="chips stk-days" role="group" aria-label="入れる日">${chips}</div></div>${lvMsg}`
+      : `<p class="lv-note rest"><span>今週はもう入れられる日がありません${isRest(t) ? '（今日は休養の日）' : ''}。月曜になると、来週の日を選べます</span></p>`;
     ui.stockOpen ||= new Set();
     const rows = groups.map(g => `<details class="stk-g" style="--c:${color(g.name)}" data-g="${esc(g.name)}"${ui.stockOpen.has(g.name) ? ' open' : ''}>
-        <summary><span class="dot" style="background:${color(g.name)}"></span>${esc(g.name)}<small class="num">${g.items.length}コマ・${fmtH(g.items.reduce((a, x) => a + x.hours, 0))}h</small></summary>
+        <summary><span class="dot" style="background:${color(g.name)}"></span>${esc(g.name)}${(slv === 'low' || slv === 'ultra') && blocked(g.name) ? `<em class="lv ${slv}">休み</em>` : slv === 'low' && g.name === ECO_SUBJ ? '<em class="lv one">1コマまで</em>' : ''}<small class="num">${g.items.length}コマ・${fmtH(g.items.reduce((a, x) => a + x.hours, 0))}h</small></summary>
         <ul>${g.items.map(x => { const mk = moveKey(x.key, x.uid), tk = evTask(x);
           return `<li><div class="stk-tx"><b>${esc(tk || evName(x))}${x.u.k != null ? ` ${'①②③④'[x.u.k]}` : x.u.extra ? '（追加）' : ''}</b><small>元は ${mdw(x.date)}・${fmtGain(x.hours)}</small></div>
-            <button class="btn small primary" type="button" data-dlg="put:${esc(mk)}">入れる</button>
+            <button class="btn small primary" type="button" data-dlg="put:${esc(mk)}"${ui.stockDay ? '' : ' disabled'}>入れる</button>
             <button class="btn ghost small stk-x" type="button" data-dlg="drop:${esc(mk)}" aria-label="${esc(tk || evName(x))}を消す">✕</button></li>`; }).join('')}</ul>
         <div class="btns stk-gx"><button class="btn ghost small" type="button" data-dlg="dropg:${esc(g.name)}">${esc(g.name)}の${g.items.length}コマをまとめて消す</button></div></details>`).join('');
     const html = `<h2 class="sticky-head">貯めたコマ<small class="num">${list.length}コマ・${fmtH(sum)}h</small><button class="btn ghost small" data-dlg="cancel" type="button" aria-label="閉じる">✕</button></h2>
@@ -595,18 +602,22 @@
   const evName = x => (x.p.type === 'lecture' ? x.p.task : (x.subjName || x.p.task));
   const evTask = x => (x.p.type === 'lecture' ? '講義' : (x.task || (x.text !== evName(x) ? x.text : '')));
   const evRange = x => x.idxs.map(j => range(x.w, j)).filter(Boolean).join(' / ');
+  const readRange = x => { const r = evRange(x); return /[△×]|解き直/.test(r) ? '' : r; };   // 低電力の日は、解き直しの範囲を出さない
 
   // mode: 'chip'（週表示の終日）／'week'（週表示）／'day'（日表示）
   function evHtml(x, style, isNow, mode = 'week') {
     const movable = x.p.type === 'study';
     const off = !!(ui.skip && ui.skip.has(`${x.key}|${x.uid}`));   // 休養・低電力の日で、やらなくてよいコマ
-    const cls = ['ev', x.p.type, x.done ? 'done' : '', isNow ? 'is-now' : '', x.moved ? 'moved' : '', off ? 'rest-off' : '', ui.sel.has(`${x.key}|${x.uid}`) ? 'picked' : ''].join(' ');
+    const read = !!(ui.read && ui.read.has(`${x.key}|${x.uid}`));   // 低電力の日にやるコマ（中身は「解説を読むだけ」に置きかえて出す）
+    const cls = ['ev', x.p.type, x.done ? 'done' : '', isNow ? 'is-now' : '', x.moved ? 'moved' : '', off ? 'rest-off' : '', mode === 'week' && x.a != null && x.b - x.a <= 15 ? 'tiny' : '', ui.sel.has(`${x.key}|${x.uid}`) ? 'picked' : ''].join(' ');
     const when = x.a == null ? '' : ` ${hm(x.a)}〜${hm(x.b)}`;
     const label = `${mdw(x.shown)}${when} ${x.short}${x.task ? ` ${x.task}` : ''}${x.done ? '（完了）' : ''}${off ? '（この日はやらなくてよい）' : ''}${x.moved ? '（移動済み）' : ''}`;
-    let inner = `<b>${esc(x.short)}</b>${x.task && mode === 'week' ? `<span>${esc(x.task)}</span>` : ''}`;
+    const offTag = off ? '<em class="off-tag">休み</em>' : '';
+    const wkTask = read ? READ_ONLY : x.task;
+    let inner = `<b>${esc(x.short)}</b>${wkTask && mode === 'week' ? `<span>${esc(wkTask)}</span>` : ''}${offTag}`;
     if (mode === 'day') {
-      const tk = evTask(x), rng = x.p.type === 'study' ? evRange(x) : '';
-      inner = `${x.a == null ? '' : `<i class="tm num">${hm(x.a)}〜${hm(x.b)}</i>`}<b>${esc(evName(x))}</b>${tk ? `<span>${esc(tk)}</span>` : ''}${rng ? `<small>${esc(rng)}</small>` : ''}`;
+      const tk = read ? READ_ONLY : evTask(x), rng = x.p.type !== 'study' || off ? '' : read ? readRange(x) : evRange(x);
+      inner = `${x.a == null ? '' : `<i class="tm num">${hm(x.a)}〜${hm(x.b)}</i>`}<b>${esc(evName(x))}</b>${tk ? `<span>${esc(tk)}</span>` : ''}${rng ? `<small>${esc(rng)}</small>` : ''}${offTag}`;
     }
     return `<button class="${cls}" style="${style}${x.c ? `;--c:${x.c}` : ''}" data-action="slot" data-u="${x.uid}" data-d="${x.key}"
       ${movable ? `data-movable="1" data-dur="${x.flex ? (x.u.dur || POMO) : x.a == null ? 0 : x.b - x.a}" data-allday="${x.a == null ? 1 : 0}"${x.flex ? ' data-flex="1"' : ''}` : ''} aria-label="${esc(label)}">${inner}</button>`;
@@ -619,7 +630,11 @@
   const slpKey = k => `sleep_${k}`;
   const slpRec = k => S.settings[slpKey(k)] || {};
   const SLEEP_H = [[4.5, '5未満'], [5, '5'], [5.5, '5.5'], [6, '6'], [6.5, '6.5'], [7, '7'], [7.5, '7.5'], [8, '8'], [8.5, '8.5'], [9, '9〜']];
-  const LEVEL = { rest: ['休', '休養の日'], ultra: ['超低', '超低電力の日'], low: ['低', '低電力の日'] };
+  const LEVEL = { rest: ['休養', '休養の日'], ultra: ['超低電力', '超低電力の日'], low: ['低電力', '低電力の日'] };
+  // 電池の絵（残りの量で 低電力／超低電力 を分ける）と、月の絵（休養の日）
+  const lvIcon = l => (l === 'rest'
+    ? '<svg class="lv-ic" viewBox="0 0 24 14" aria-hidden="true"><path d="M14.6 1a6 6 0 1 0 3.9 9.6A5 5 0 0 1 14.6 1z" fill="currentColor"/></svg>'
+    : `<svg class="lv-ic" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1.5" width="18.5" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="21" y="4.8" width="2.2" height="4.4" rx="1" fill="currentColor"/><rect x="3.6" y="4.1" width="${l === 'ultra' ? 2 : 5.5}" height="5.8" rx="1" fill="currentColor"/></svg>`);
   const FIN_SUBJ = '財務・会計', ECO_SUBJ = '経済学';
   function setSlp(k, patch) {
     const o = { ...slpRec(k), ...patch };
@@ -640,71 +655,121 @@
   function lowWhy(d) {
     const r = slpRec(ymd(d)), y = slpRec(ymd(addDays(d, -1)));
     if (r.sick || (r.h && r.h < 5)) return { lv: 'ultra', why: [r.sick && '体調が悪い', r.h && r.h < 5 && '睡眠5時間未満'].filter(Boolean) };
-    const why = [r.h && r.h < 7 && '睡眠7時間未満', r.h && r.h >= 7 && r.h < 7.5 && y.h && y.h < 7.5 && '2日続けて7時間半未満', r.hard && '昨日の負担が大きかった'].filter(Boolean);
+    const why = [r.h && r.h < 7 && '睡眠7時間未満', r.h && r.h >= 7 && r.h < 7.5 && y.h && y.h < 7.5 && '2日続けて7時間半未満', r.hard && '前の日の負担が大きかった'].filter(Boolean);
     return { lv: why.length ? 'low' : '', why };
   }
   const levelOf = d => (isRest(d) ? 'rest' : lowWhy(d).lv);
-  const levelMark = d => { const l = levelOf(d); return l ? `<em class="lv ${l}">${LEVEL[l][0]}</em>` : ''; };
+  const levelMark = d => { const l = levelOf(d); return l ? `<em class="lv ${l}">${lvIcon(l)}${LEVEL[l][0]}</em>` : ''; };
   const dayStudy = d => { const k = ymd(d); return weekEvents(weekDaysOf(d)).filter(x => x.p.type === 'study' && ymd(x.shown) === k); };
   const isUni = x => /^大学の/.test(x.text);   // 期末の週の「大学の期末試験の勉強」は、診断士のコマに数えない
   const isDaily = x => x.s.day === '毎日';   // 毎日の財務1問（15分）。低電力・超低電力の決まりでは無視する（数えない・薄くしない）。休養の日だけ休み
   const realSlots = l => l.filter(x => x.hours > 0 && !isUni(x) && !isDaily(x) && !/^(予備|振り返り)/.test(x.p.subj));
   const hasSubj = (x, name) => x.idxs.some(i => SUBJ[i] === name);
-  // その日にやらなくてよいコマ（skip）と、低電力の日の上限（cap）
+  // その日のコマの分け方
+  //   picks：低電力の日にやるコマ（上限までの数だけ）、off：休みにするコマ、skip：薄くするコマ（＝off の印）
+  //   no：決まりでやらないコマ（科目や上限で外れたもの。上限の都合で選ばれなかっただけのコマは入れない。そちらは、やれば記録もお知らせもする）
+  //   cap：上限、done：終えた数、need：足りずに貯めたコマから選ぶ数
   function restPlan(d, list) {
-    const lv = levelOf(d), skip = new Set(), id = x => `${x.key}|${x.uid}`;
+    const lv = levelOf(d), id = x => `${x.key}|${x.uid}`;
     const study = list || dayStudy(d);
-    if (!lv) return { lv, skip, cap: 0, done: 0, need: 0 };
-    if (lv !== 'low') { study.forEach(x => { if (!x.done && !(lv === 'ultra' && (isUni(x) || isDaily(x)))) skip.add(id(x)); }); return { lv, skip, cap: 0, done: 0, need: 0 }; }
+    const rp = { lv, skip: new Set(), no: new Set(), read: new Set(), picks: [], off: [], cap: 0, done: 0, need: 0 };
+    if (!lv) return rp;
+    if (lv !== 'low') {
+      rp.off = study.filter(x => !x.done && !(lv === 'ultra' && (isUni(x) || isDaily(x))));
+      rp.off.forEach(x => { rp.skip.add(id(x)); rp.no.add(id(x)); });
+      return rp;
+    }
     const real = realSlots(study).sort((p, q) => (p.a ?? 9999) - (q.a ?? 9999));
-    const n = slpRec(ymd(d)).n ?? real.length, cap = n ? Math.min(n, Math.max(2, Math.ceil(n / 2))) : 0;
-    const done = real.filter(x => x.done).length;
-    // 経済は解説を読むだけの1コマまで。もう終えていれば残りは休み。今日なら、過ぎたコマよりこれから来るコマを残す
-    const ecos = real.filter(x => hasSubj(x, ECO_SUBJ)), nw = new Date(), nowM = diff(today(), d) === 0 ? nw.getHours() * 60 + nw.getMinutes() : -1;
-    const eco = ecos.some(x => x.done) ? null : ecos.find(x => (x.b ?? 9999) > nowM) || ecos[0];
-    let open = 0;
-    real.forEach(x => {
-      if (x.done) return;
-      const ok = done < cap && !hasSubj(x, FIN_SUBJ) && !/^過去問/.test(x.p.subj) && (!hasSubj(x, ECO_SUBJ) || x === eco);
-      if (ok) open++; else skip.add(id(x));
+    const n = slpRec(ymd(d)).n ?? real.length;
+    rp.cap = n ? Math.min(n, Math.max(2, Math.ceil(n / 2))) : 0;
+    rp.done = real.filter(x => x.done).length;
+    // 経済は解説を読むだけの1コマまで。もう終えていれば残りは休み
+    const ecoDone = real.some(x => x.done && hasSubj(x, ECO_SUBJ));
+    const nw = new Date(), nowM = diff(today(), d) === 0 ? nw.getHours() * 60 + nw.getMinutes() : -1, past = x => ((x.b ?? 9999) <= nowM ? 1 : 0);
+    const cand = rp.done >= rp.cap ? [] : real.filter(x => !x.done && !hasSubj(x, FIN_SUBJ) && !/^過去問/.test(x.p.subj) && !(ecoDone && hasSubj(x, ECO_SUBJ)));
+    // 今日は、過ぎたコマよりこれから来るコマを先に選ぶ
+    cand.slice().sort((p, q) => past(p) - past(q)).forEach(x => {
+      if (rp.picks.length >= rp.cap - rp.done || (hasSubj(x, ECO_SUBJ) && rp.picks.some(y => hasSubj(y, ECO_SUBJ)))) return;
+      rp.picks.push(x);
     });
-    return { lv, skip, cap, done, need: Math.max(0, cap - done - open), eco: !!eco && !skip.has(id(eco)) };
+    rp.off = real.filter(x => !x.done && !rp.picks.includes(x));
+    rp.off.forEach(x => { rp.skip.add(id(x)); if (!cand.includes(x)) rp.no.add(id(x)); });
+    rp.picks.forEach(x => rp.read.add(id(x)));
+    rp.need = Math.max(0, rp.cap - rp.done - rp.picks.length);
+    rp.eco = !ecoDone && !rp.picks.some(x => hasSubj(x, ECO_SUBJ));   // 経済の1コマ分がまだ空いているか
+    return rp;
   }
-  // 次の日に1限があるか（講義は計画の時間割で見る。カレンダーに「大学ない」とある日は、なし）
-  const firstPeriod = d => unitsOf(d).some(u => { const x = slotInfo(u, d); return x && x.p.type === 'lecture' && x.a != null && x.a < 9 * 60; })
-    && !extEvents(weekDaysOf(d)).some(x => x.col === diff(weekDaysOf(d)[0], d) && /大学(は)?ない/.test(x.e.title || ''));
+  const READ_ONLY = '解説を読むだけ';   // 低電力の日のコマの中身
+  // 1限があるか：計画の時間割で見る。カレンダーを読めている週は、その時間に授業の予定がなければ「なし」（休講・大学がない日）
+  function firstPeriod(d) {
+    if (!unitsOf(d).some(u => { const x = slotInfo(u, d); return x && x.p.type === 'lecture' && x.a != null && x.a < 9 * 60; })) return false;
+    const wd = weekDaysOf(d);
+    if (!extOn() || !extCache[ymd(wd[0])]) return true;
+    const l = extEvents(wd).filter(x => x.col === diff(wd[0], d));
+    return !l.some(x => /大学(は)?ない/.test(x.e.title || '')) && l.some(x => x.a != null && x.a >= 8 * 60 + 30 && x.a < 9 * 60 && !/^睡眠|期末対策/.test(x.e.title || ''));
+  }
   function bedNote(d) {
     const late = extEvents(weekDaysOf(d)).some(x => x.col === diff(weekDaysOf(d)[0], d) && x.b >= 21 * 60 + 30 && /塾|個別|国語|冬季|模試|代打/.test(x.e.title || ''));
     const am = firstPeriod(addDays(d, 1)) ? '明日は1限。7:20に起きる' : '明日は8:30ごろまでに起きる';
     const pm = late ? '今夜は遅くとも0:00に寝る' : firstPeriod(addDays(d, 1)) ? '今夜は23:30に寝るのが目安' : '';
     return `<p class="slp-bed">${pm ? `${pm}<br>` : ''}${am}</p>`;
   }
+  // 同じ科目のコマをまとめた札（企業×3 など）
+  const subjChips = l => {
+    const g = new Map();
+    l.forEach(x => { const nm = x.short.replace(/[①②③④]|（追加）/g, ''); const o = g.get(nm) || { n: 0, c: x.c }; o.n++; g.set(nm, o); });
+    return [...g].map(([nm, o]) => `<span class="sc" style="--c:${o.c || 'var(--faint)'}">${esc(nm)}<b class="num">×${o.n}</b></span>`).join('');
+  };
   // 睡眠の入力と、その日の過ごし方。mode：'side'＝1日の画面の右側、'banner'＝週の画面（今日の分だけ）
   function powerHtml(d, mode, plan) {
     const n = diff(today(), d), k = ymd(d), r = slpRec(k), pl = plan || restPlan(d), lv = pl.lv;
     if (n > 0 && lv !== 'rest') return '';
     const btn = (a, txt, more = '') => `<button class="chip" type="button" data-action="${a}" data-d="${k}"${more}>${txt}</button>`;
     const none = !r.h && !r.sick;
-    const open = n <= 0 && (ui.slpEdit === k || (n === 0 && none));
+    // 休養の日は判定がいらないので、入力はたたんでおく
+    const open = n <= 0 && (ui.slpEdit === k || (n === 0 && none && lv !== 'rest'));
     if (mode === 'banner' && !open && !lv) return '';
     const form = !open ? '' : `<div class="slp-form">
+        <div class="slp-q first">当てはまれば、先に押す</div>
         <div class="slp-t" role="group" aria-label="当てはまるもの">${btn('slp-t', '体調が悪い', ` data-k="sick" aria-pressed="${!!r.sick}"`)}${btn('slp-t', `${n === 0 ? '昨日' : '前の日'}に代打・模試監督などがあった`, ` data-k="hard" aria-pressed="${!!r.hard}"`)}</div>
         <div class="slp-q">何時間寝た？<small>端数は切り捨て（7時間20分なら7）</small></div>
         <div class="slp-h num" role="group" aria-label="睡眠時間">${SLEEP_H.map(([v, t]) => btn('slp-h', t, ` data-v="${v}" aria-pressed="${r.h === v}"`)).join('')}</div>
       </div>`;
-    const why = lowWhy(d).why;
-    const todo = n !== 0 && lv !== 'rest' ? '' : {
-      rest: `<ul><li>勉強は0コマ。財務の1問もなし</li><li>バイトや人との予定も入れない</li>${n === 0 ? '<li>今日のうちに次の休養の日（2〜3週後）を決めて、カレンダーに「休養の日」と入れる</li>' : ''}</ul>`,
-      ultra: '<ul><li>診断士は0コマ。残りは明日に取り返さない</li></ul>',
-      low: `<ul>${pl.cap ? (pl.done >= pl.cap ? '<li><b>今日の分は終わり。</b>残りは明日に足さない</li>'
-        : `<li><b>${pl.cap}コマまで</b>（いま ${pl.done}コマ）。解説を読むだけ</li>${pl.eco ? '<li>経済は1コマだけ。新しい範囲の解説を読む（演習や△×の解き直しはしない）</li>' : ''}${pl.need ? `<li>あと${pl.need}コマは「貯めたコマ」の企業経営理論などから</li>` : ''}<li>残りは明日に足さない</li>`)
-        : '<li>今日は診断士のコマなし</li>'}<li>昼は一人で休む。眠ければ15時までに20分だけ昼寝</li></ul>`,
-    }[lv] || '';
+    const hTxt = !r.h ? '' : r.h < 5 ? '睡眠5時間未満' : `睡眠${r.h}時間${r.h >= 9 ? '以上' : ''}`;
+    const why = lv === 'rest' || !lv ? [] : lowWhy(d).why.map(x => (x === '睡眠7時間未満' ? `${hTxt}（7時間未満）` : x));
+    const sub = [...why, ...(hTxt && !why.some(x => /^睡眠/.test(x)) ? [hTxt] : [])].join('・');
+    const row = (cls, name, inner, note = '') => (inner ? `<div class="${cls}"><dt>${name}</dt><dd>${inner}${note ? `<small>${note}</small>` : ''}</dd></div>` : '');
+    const notes = l => { const t = l.filter(Boolean); return t.length ? `<ul class="slp-notes">${t.map(x => `<li>${x}</li>`).join('')}</ul>` : ''; };
+    const nap = n === 0 && new Date().getHours() < 15 ? '昼は一人で休む。眠ければ15時までに20分だけ昼寝' : '';
+    let main = '';
+    if (lv === 'rest') {
+      main = `<div class="slp-big">勉強は<b class="num">0</b>コマ</div>${notes(['財務の1問もなし', 'バイトや人との予定も入れない', n === 0 && '今日のうちに次の休養の日（2〜3週後）を決めて、カレンダーに「休養の日」と入れる'])}`;
+    } else if (lv === 'ultra') {
+      main = n < 0 ? '' : `<div class="slp-big">診断士は<b class="num">0</b>コマ</div>
+        ${pl.off.length ? `<dl class="slp-do">${row('no', '休み', subjChips(pl.off))}</dl>` : ''}${notes(['休んだ分は、明日に取り返さない', nap && '昼も一人で休む'])}`;
+    } else if (lv === 'low') {
+      const left = Math.max(0, pl.cap - pl.done);
+      const pips = !pl.cap ? '' : `<span class="pips" role="img" aria-label="${pl.cap}コマのうち${pl.done}コマ終わり">${Array.from({ length: Math.max(pl.cap, pl.done) }, (_, i) => `<i${i < pl.done ? ' class="on"' : ''}></i>`).join('')}</span>`;
+      if (n < 0) main = pl.cap ? `<div class="slp-big sm"><b class="num">${pl.done}</b>コマやった<small>（上限 ${pl.cap}コマ）</small></div>` : '';
+      else if (!pl.cap) main = `<div class="slp-big sm">今日は診断士のコマなし</div>${notes([nap])}`;
+      else if (!left) main = `<div class="slp-big ok">今日の分は終わり${pips}</div>${notes(['あとは休む。残りは明日に足さない', nap])}`;
+      else {
+        const eco = pl.picks.some(x => hasSubj(x, ECO_SUBJ));
+        main = `<div class="slp-big">あと<b class="num">${left}</b>コマ${pips}</div>
+          <dl class="slp-do">${row('go', 'やる', subjChips(pl.picks) + (pl.need ? btn('stock', `貯めたコマから${pl.need}つ`) : ''), `${READ_ONLY}。問題や△×の解き直しはしない${eco ? '。経済は新しい範囲だけ' : ''}${pl.need ? '。貯めたコマは企業経営理論などから' : ''}`)}${row('no', '休み', subjChips(pl.off))}</dl>
+          ${notes(['休みのコマは、明日に足さない', nap])}`;
+      }
+    }
     const head = lv ? LEVEL[lv][1] : none ? (n === 0 ? '昨日の睡眠' : '睡眠の記録なし') : 'ふつうの日';
-    const sub = [r.h ? `睡眠 ${r.h < 5 ? '5時間未満' : `${r.h}時間${r.h >= 9 ? '以上' : ''}`}` : '', ...(lv === 'rest' ? [] : why.filter(x => !/^睡眠/.test(x)))].filter(Boolean).join('・');
-    const edit = n > 0 || (open && none) ? '' : btn('slp-edit', open ? '閉じる' : none ? '入れる' : '直す');
-    const body = `<div class="slp-hd"><b>${head}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${edit}</div>${todo}${form}${mode === 'side' && n === 0 && !open ? bedNote(d) : ''}`;
+    const edit = n > 0 || (open && none) ? '' : btn('slp-edit', open ? '閉じる' : none ? (lv === 'rest' ? '睡眠を入れる' : '入れる') : '直す');
+    const body = `<div class="slp-hd">${lv ? lvIcon(lv) : ''}<b>${head}</b>${edit}</div>${sub ? `<p class="slp-why">${esc(sub)}</p>` : ''}${main ? `<div class="slp-main">${main}</div>` : ''}${form}${mode === 'side' && n === 0 && !open ? bedNote(d) : ''}`;
     return mode === 'side' ? `<div class="card side slp ${lv}">${body}</div>` : `<div class="banner slp ${lv}"><div>${body}</div></div>`;
+  }
+  // 低電力の日の上限に届いたら、「記録しました」に続けて知らせる
+  function doneMsg(txt, d) {
+    if (diff(today(), d) !== 0) return txt;
+    const rp = restPlan(d);
+    return rp.lv === 'low' && rp.cap && rp.done >= rp.cap ? `${txt}。今日の分は終わり。あとは休む` : txt;
   }
   // 決まりに合わない日へコマを置こうとしたら、一度だけ確かめる（決めるのは本人）
   function okToPlace(key, uid, day) {
@@ -762,11 +827,13 @@
     const evs = weekEvents(days).filter(showEv);
     const exts = extEvents(days);
     extEnsure(days);
-    ui.skip = new Set(days.flatMap((d, k) => [...restPlan(d, evs.filter(x => x.col === k && x.p.type === 'study')).skip]));
+    const rps = days.map((d, k) => restPlan(d, evs.filter(x => x.col === k && x.p.type === 'study')));
+    ui.skip = new Set(rps.flatMap(p => [...p.skip])); ui.read = new Set(rps.flatMap(p => [...p.read]));
+    const anyLv = rps.some(p => p.lv);
     const dayH = days.map((_, k) => evs.filter(x => x.col === k && x.done).reduce((h, x) => h + x.hours, 0));
 
     const head = days.map((d, k) =>
-      `<button class="dh${k === todayCol ? ' today' : ''}" data-action="openday" data-d="${ymd(d)}" aria-label="${mdw(d)}の予定を開く"><span class="dw">${DAYS[d.getDay()]}${levelMark(d)}</span><span class="dn num">${d.getDate()}</span><span class="dhrs num">${dayH[k] > 0 ? `${fmtH(dayH[k])}h` : ''}</span></button>`).join('');
+      `<button class="dh${k === todayCol ? ' today' : ''}" data-action="openday" data-d="${ymd(d)}" aria-label="${mdw(d)}の予定を開く"><span class="dw">${DAYS[d.getDay()]}</span><span class="dn num">${d.getDate()}</span>${anyLv ? `<span class="lvrow">${levelMark(d)}</span>` : ''}<span class="dhrs num">${dayH[k] > 0 ? `${fmtH(dayH[k])}h` : ''}</span></button>`).join('');
 
     // 終日の段：多い日は AD_LIMIT 件だけ出し、残りは「＋N」にたたむ。押すと全部の日がひらく（プルダウン）
     const AD_LIMIT = 3;
@@ -788,17 +855,17 @@
     for (let h = MIN_H + 1; h < MAX_H; h++) hours.push(`<span class="hl num" style="top:${(h - MIN_H) * HOUR_PX}px">${h}:00</span>`);
     const cols = days.map((_, k) => {
       const mine = evs.filter(x => x.col === k && x.a != null).concat(exts.filter(x => x.col === k && x.a != null));
-      layoutLanes(mine);
+      layoutLanes(mine); joinSleep(mine);
       const html = mine.map(x => {
         const top = (x.a - MIN_H * 60) / 60 * HOUR_PX, hgt = (x.b - x.a) / 60 * HOUR_PX;
         const lw = 100 / x.lanes;
-        const pos = `top:${top.toFixed(1)}px;height:${(hgt - 2).toFixed(1)}px;left:calc(${(x.lane * lw).toFixed(3)}% + 2px);width:calc(${lw.toFixed(3)}% - 5px)`;
+        const pos = `top:${top.toFixed(1)}px;height:${(hgt - (x.down ? 0 : 2)).toFixed(1)}px;left:calc(${(x.lane * lw).toFixed(3)}% + 2px);width:calc(${lw.toFixed(3)}% - 5px)`;
         return x.ext ? extHtml(x, pos, 'week') : evHtml(x, pos, k === todayCol && nowMin >= x.a && nowMin < x.b);
       }).join('');
       const line = k === todayCol && nowMin >= MIN_H * 60 && nowMin <= MAX_H * 60
         ? `<div class="nowline" style="top:${((nowMin - MIN_H * 60) / 60 * HOUR_PX).toFixed(1)}px"></div>` : '';
       const dr = ui.draft && !ui.draft.allDay && ui.draft.day === ymd(days[k]) ? draftHtml(ui.draft, 'week') : '';
-      return `<div class="col${k === todayCol ? ' today' : ''}" data-col="${k}">${html}${line}${dr}</div>`;
+      return `<div class="col${k === todayCol ? ' today' : ''}${rps[k].lv ? ` lv-${rps[k].lv}` : ''}" data-col="${k}">${html}${line}${dr}</div>`;
     }).join('');
 
     const ranges = SUBJ.slice(0, STUDY_N).map((name, i) => [name, range(w, i)]).filter(([, r]) => r)
@@ -866,9 +933,13 @@
     const title = x.p.type === 'lecture' ? x.p.task : (x.subjName || x.p.task);
     const when = x.a == null ? (s.day === '毎日' ? '毎日' : x.flex ? '時間未定（25分）' : esc(s.time)) : `${hm(x.a)}〜${hm(x.b)}`;
     const orig = u.flex ? `${mdw(x.date)}（時間未定）` : `${mdw(x.date)} ${s.day === '毎日' ? '' : esc(s.period)}${u.a0 == null ? '' : `（${hm(u.a0)}〜${hm(u.a0 + u.dur)}）`}`;
+    const rp = study ? restPlan(x.shown) : null, rid = `${x.key}|${x.uid}`;
+    const lvNote = rp && rp.skip.has(rid) ? `<p class="lv-note ${rp.lv}">${lvIcon(rp.lv)}<span>${LEVEL[rp.lv][1]}なので、このコマは休み</span></p>`
+      : rp && rp.read.has(rid) ? `<p class="lv-note low">${lvIcon('low')}<span>低電力の日なので、${READ_ONLY}</span></p>` : '';
     openDlg(`<h2>${esc(title)}</h2>
       <p class="small muted">${mdw(x.shown)} · ${when}${x.done ? ' · <span class="pill good">✓ 完了</span>' : ''}</p>
       ${x.moved ? `<p class="small faint">${x.carry ? '貯めたコマから入れたもの' : '移動済み'}。元は ${orig}</p>` : ''}
+      ${lvNote}
       <p>${x.p.type === 'lecture' ? '<span class="muted">講義（参考として表示）</span>' : esc(x.text)}${u.k != null ? `<br><span class="small faint">90分のコマの ${u.k + 1}/${u.n} つ目（25分。終わったら5分休憩）</span>` : ''}${x.flex && x.a == null ? '<br><span class="small faint">空いている時間にドラッグして置いてください</span>' : ''}</p>
       ${rng.length ? `<div class="field"><span>この週の範囲</span>${rng.map(([j, r]) => `<div class="rg"><span class="dot" style="background:${color(SUBJ[j])}"></span><span>${rng.length > 1 ? `<b>${esc(SUBJ[j])}</b>　` : ''}${esc(r)}</span></div>`).join('')}</div>` : ''}
       <div class="dlg-actions">
@@ -886,7 +957,7 @@
       if (act !== 'toggle') return;
       const on = toggleCheck(key, uid);
       render();
-      toast(on ? `記録しました${x.hours ? `（＋${fmtGain(x.hours)}）` : ''}` : '未完了に戻しました');
+      toast(on ? doneMsg(`記録しました${x.hours ? `（＋${fmtGain(x.hours)}）` : ''}`, x.shown) : '未完了に戻しました');
     });
   }
 
@@ -921,17 +992,20 @@
     ui.adOrder = allday.filter(x => x.p.type === 'study').map(x => `${x.key}|${x.uid}`);
     const study = evs.filter(x => x.p.type === 'study');
     const rp = restPlan(d, study), offS = x => rp.skip.has(`${x.key}|${x.uid}`);
-    ui.skip = rp.skip;
-    const todo = study.filter(x => !offS(x));   // 休養・低電力の日は、やるコマだけで数える
-    const planH = todo.reduce((h, x) => h + x.hours, 0);
+    ui.skip = rp.skip; ui.read = rp.read;
+    // 休養・低電力の日は、やるコマだけで数える。15分の財務1問は、低電力・超低電力の日のコマ数に入れない（やった時間には入れる）
+    const todo = study.filter(x => !offS(x) && !(rp.lv && isDaily(x)));
     const doneH = study.filter(x => x.done).reduce((h, x) => h + x.hours, 0);
-    const doneN = study.filter(x => x.done).length;
+    const planH = todo.reduce((h, x) => h + x.hours, 0) + (rp.lv ? study.filter(x => x.done && isDaily(x)).reduce((h, x) => h + x.hours, 0) : 0);
+    const doneN = todo.filter(x => x.done).length;
+    const anyLv = days.some(x => levelOf(x));
+    const isRead = x => rp.read.has(`${x.key}|${x.uid}`), tkOf = x => (isRead(x) ? READ_ONLY : evTask(x));
 
     const strip = days.map((x, k) => {
       const h = all.filter(e => e.col === k && e.done).reduce((n, e) => n + e.hours, 0);
       // 表示中の日をもう一度押すと、週の表示に戻る
       return `<button class="ds${k === col ? ' sel' : ''}${diff(t, x) === 0 ? ' today' : ''}" data-action="${k === col ? 'dayback' : 'dayjump'}" data-d="${ymd(x)}" aria-label="${mdw(x)}"${k === col ? ' aria-current="date"' : ''}>
-        <span>${DAYS[x.getDay()]}${levelMark(x)}</span><b class="num">${x.getDate()}</b><i>${h > 0 ? '●' : ''}</i></button>`;
+        <span>${DAYS[x.getDay()]}</span><b class="num">${x.getDate()}</b>${anyLv ? `<span class="lvrow">${levelMark(x)}</span>` : ''}<i>${h > 0 ? '●' : ''}</i></button>`;
     }).join('');
 
     // 今日、勉強のコマ（25分）の最中だけ、そのコマと重なる予定だけ出し、前後の予定（同じひと続きの診断士のコマも）は隠す。
@@ -940,7 +1014,7 @@
     const hideOthers = !!focus;
     const lay0 = timed.concat(extD.filter(x => x.a != null));
     const lay = hideOthers ? lay0.filter(x => x.a < focus.b && x.b > focus.a) : lay0;
-    layoutLanes(lay);
+    layoutLanes(lay); joinSleep(lay);
     // 隠している時間帯に斜線だけ出す（文字の印と出すボタンは置かない）
     let veil = '';
     if (hideOthers) {
@@ -952,7 +1026,7 @@
     for (let h = MIN_H + 1; h < MAX_H; h++) hours.push(`<span class="hl num" style="top:${(h - MIN_H) * DAY_HPX}px">${h}:00</span>`);
     const blocks = lay.map(x => {
       const top = (x.a - MIN_H * 60) / 60 * DAY_HPX, hgt = (x.b - x.a) / 60 * DAY_HPX, lw = 100 / x.lanes;
-      const pos = `top:${top.toFixed(1)}px;height:${(hgt - 2).toFixed(1)}px;left:calc(${(x.lane * lw).toFixed(3)}% + 3px);width:calc(${lw.toFixed(3)}% - 7px)`;
+      const pos = `top:${top.toFixed(1)}px;height:${(hgt - (x.down ? 0 : 2)).toFixed(1)}px;left:calc(${(x.lane * lw).toFixed(3)}% + 3px);width:calc(${lw.toFixed(3)}% - 7px)`;
       return x.ext ? extHtml(x, pos, 'day') : evHtml(x, pos, isT && nowMin >= x.a && nowMin < x.b, 'day');
     }).join('');
     const line = isT && nowMin >= MIN_H * 60 && nowMin <= MAX_H * 60
@@ -962,13 +1036,13 @@
 
     // 右側：今のコマ
     let nowCard;
-    const rangeBox = x => { const r = x.p.type === 'study' ? evRange(x) : ''; return r ? `<div class="rg2"><b>今週の範囲</b>${esc(r)}</div>` : ''; };
+    const rangeBox = x => { const r = x.p.type !== 'study' ? '' : isRead(x) ? readRange(x) : evRange(x); return r ? `<div class="rg2"><b>今週の範囲</b>${esc(r)}</div>` : ''; };
     if (isT) {
       const live = timed.filter(x => !offS(x));
       const cur = live.filter(x => nowMin >= x.a && nowMin < x.b).sort((p, q) => (q.p.type === 'study') - (p.p.type === 'study'))[0];
       const next = live.filter(x => x.a > nowMin).sort((p, q) => p.a - q.a)[0];
       // 休憩中は、一つ前の勉強のコマをその場で「終わった」にできるようにする
-      const prev = live.filter(x => x.p.type === 'study' && x.b <= nowMin).sort((p, q) => q.b - p.b)[0];
+      const prev = timed.filter(x => x.p.type === 'study' && x.b <= nowMin && !rp.no.has(`${x.key}|${x.uid}`)).sort((p, q) => q.b - p.b)[0];
       const prevBox = !prev ? '' : `<div class="prev">
           <div class="pk">前のコマ</div>
           <div class="pn"><span class="dot" style="background:${prev.c}"></span><span>${esc(evName(prev))}</span><span class="faint num">${hm(prev.a)}〜${hm(prev.b)}</span></div>
@@ -982,33 +1056,38 @@
             : `<button class="btn primary small" data-action="quickdone" data-u="${cur.uid}" data-d="${cur.key}">終わった（＋${fmtGain(cur.hours)}）</button>`;
         nowCard = `<div class="card side now-card" style="--c:${cur.c || 'var(--faint)'}">
           <div class="k"><span><span class="live"></span>${cur.p.type === 'lecture' ? '講義中' : 'いまのコマ'}</span><span class="clock num" data-clock>${clock()}</span></div>
-          <div class="nm">${esc(evName(cur))}</div><div class="tk">${esc(evTask(cur))}</div>
+          <div class="nm">${esc(evName(cur))}</div><div class="tk">${esc(tkOf(cur))}</div>
           <div class="big num"><small>残り</small><span data-cd="${e0}">${fmtLeft(e0 - Date.now())}</span></div>
           <div class="bar thin"><i data-left="${s0},${e0}" style="width:${Math.max(0, (e0 - Date.now()) / (e0 - s0) * 100).toFixed(1)}%"></i></div>
           <div class="s num">${hm(cur.a)}〜${hm(cur.b)}</div>${rangeBox(cur)}${btn}</div>`;
       } else if (next) {
         const s0 = atMin(d, next.a);
+        // 「休憩中」と出すのは、勉強のコマとコマの間だけ。授業や予定の最中はその名前、それ以外は「次のコマ」
+        const busy = extD.filter(x => x.a != null && nowMin >= x.a && nowMin < x.b && !/^(睡眠|休養|休み)/.test(x.e.title || '')).sort((p, q) => p.b - q.b)[0];
+        const brk = !busy && prev && nowMin - prev.b <= 30 && next.a - prev.b <= 30;
         nowCard = `<div class="card side now-card idle" style="--c:${next.c || 'var(--faint)'}">
-          <div class="k"><span>休憩中</span><span class="clock num" data-clock>${clock()}</span></div>
-          <div class="pk" style="margin-top:6px">次のコマ</div>
-          <div class="nm" style="margin-top:0">${esc(evName(next))}</div><div class="tk">${esc(evTask(next))}</div>
+          <div class="k"><span>${busy ? `<span class="num">〜${hm(busy.b)}</span> ${esc(busy.e.title)}` : brk ? '休憩中' : '次のコマ'}</span><span class="clock num" data-clock>${clock()}</span></div>
+          ${busy || brk ? '<div class="pk" style="margin-top:6px">次のコマ</div>' : ''}
+          <div class="nm" style="margin-top:0">${esc(evName(next))}</div><div class="tk">${esc(tkOf(next))}</div>
           <div class="big num"><small>始まるまで</small><span data-cd="${s0}">${fmtLeft(s0 - Date.now())}</span></div>
           <div class="s num">${hm(next.a)}〜${hm(next.b)}</div>${rangeBox(next)}${prevBox}</div>`;
       } else {
+        const rest0 = todo.filter(x => !x.done && x.hours > 0).length;   // 時間が過ぎただけで、まだ終わっていないコマ
         nowCard = `<div class="card side now-card idle">
           <div class="k"><span>今日のコマ</span><span class="clock num" data-clock>${clock()}</span></div>
-          <div class="nm">${rp.lv === 'rest' || rp.lv === 'ultra' ? 'お休み' : 'おしまい'}</div><div class="s">${todo.length ? `${doneN} / ${todo.length} コマ終わりました` : rp.skip.size ? '今日は勉強を休む日です' : '今日は勉強のコマがありません'}</div>${prevBox}</div>`;
+          <div class="nm">${rp.need ? '貯めたコマから選ぶ' : rp.lv === 'rest' || rp.lv === 'ultra' ? 'お休み' : rest0 ? `あと${rest0}コマ` : 'おしまい'}</div><div class="s">${rest0 && !rp.need ? '予定の時間は過ぎました。やったコマは、押せば記録できます' : rp.need ? `あと${rp.need}コマ。${READ_ONLY}` : todo.length ? `${doneN} / ${todo.length} コマ終わりました` : rp.skip.size ? '今日は勉強を休む日です' : '今日は勉強のコマがありません'}</div>${prevBox}</div>`;
       }
     } else {
       nowCard = `<div class="card side now-card idle">
         <div class="k"><span>${diff(t, d) > 0 ? 'この日の予定' : 'この日の結果'}</span></div>
-        <div class="nm num">${todo.length} コマ</div><div class="s">予定 ${fmtH(planH)}h · 講義 ${evs.filter(x => x.p.type === 'lecture').length}コマ</div></div>`;
+        ${diff(t, d) > 0
+    ? `<div class="nm num">${todo.length} コマ</div><div class="s num">予定 ${fmtH(planH)}h</div>`
+    : `<div class="nm num">${doneN} / ${todo.length} コマ</div><div class="s num">終わった ${fmtH(doneH)}h · 予定 ${fmtH(planH)}h</div>`}</div>`;
     }
 
     const tgt = target(w), act = actual(w), left = diff(t, examD());
     const note = range(w, 7);
-    const side = `
-      <div class="card side exam">
+    const examCard = `<div class="card side exam">
         <div class="k"><span>1次試験まで</span></div>
         <div class="mid num"><b>${left > 0 ? left : left === 0 ? '今日' : '終了'}</b>${left > 0 ? '<small> 日</small>' : ''}</div>
         <div class="s">${mdw(examD())}${left > 0 ? ` · あと約${Math.round(left / 7)}週` : ''}</div>
@@ -1016,15 +1095,17 @@
       <figure class="card side motto">
         <blockquote lang="fr">Allez en avant, et la foi vous viendra.</blockquote>
         <figcaption>前へ進め。確信は後からついてくる。<span>― ダランベール</span></figcaption>
-      </figure>
-      ${powerHtml(d, 'side', rp)}
-      ${nowCard}
+      </figure>`;
+    // 低電力・休養の日と、今日の睡眠をまだ入れていないときは、それをいちばん上に出す
+    const power = powerHtml(d, 'side', rp), noSlp = isT && !slpRec(ymd(d)).h && !slpRec(ymd(d)).sick;
+    const side = `
+      ${rp.lv ? `${power}${nowCard}${examCard}` : noSlp ? `${power}${examCard}${nowCard}` : `${examCard}${power}${nowCard}`}
       ${stockBtn(' side')}
-      <div class="card side">
+      ${!planH && !doneH ? '' : `<div class="card side">
         <div class="k"><span>${isT ? '今日' : 'この日'}の勉強</span></div>
         <div class="ringwrap">${ring(planH ? doneH / planH : 0)}<div class="ring-txt"><b class="num">${fmtH(doneH)}</b><small>/ ${fmtH(planH)}h</small></div></div>
         <div class="s c">${doneN} / ${todo.length} コマ完了</div>
-      </div>
+      </div>`}
       <div class="card side">
         <div class="k"><span>第${w}週</span><span class="faint">${pct(act, tgt)}%</span></div>
         <div class="mid num"><b>${fmtH(act)}</b><small> / ${fmtH(tgt)}h</small></div>
@@ -1351,6 +1432,12 @@
     return out;
   }
 
+  // 「睡眠」が30分ごとに並んでいるところは、1本につなげて見せる（中身は別々の予定のまま。押す・動かすのも1つずつ）
+  function joinSleep(list) {
+    const l = list.filter(x => x.ext && x.a != null && x.lanes === 1 && /^睡眠/.test(x.e.title || '')).sort((p, q) => p.a - q.a);
+    l.forEach((x, i) => { x.up = i > 0 && l[i - 1].b === x.a; x.down = i < l.length - 1 && l[i + 1].a === x.b; });
+    l.forEach((x, i) => { if (!x.up) { let j = i; while (l[j].down) j++; x.runB = l[j].b; x.runT = l[j].e.title; } });
+  }
   // Googleカレンダーの予定の色（番号 → 色）。番号がなければカレンダーの色
   const GCAL_HEX = { 1: '#7986cb', 2: '#33b679', 3: '#8e24aa', 4: '#e67c73', 5: '#f6bf26', 6: '#f4511e', 7: '#039be5', 8: '#616161', 9: '#3f51b5', 10: '#0b8043', 11: '#d50000' };
   // カレンダーに決めてある色の名前（ラベル）。いちばん新しく読んだ週のものを使う
@@ -1371,11 +1458,12 @@
     const col = extColor(x.e);
     if (col) style = `${style};--c:${col}`;
     const e = x.e, when = e.allDay ? '終日' : `${msHm(e.start)}〜${msHm(e.end)}`;
+    const run = x.down && !x.up;   // つなげた睡眠のいちばん上：全体の時間を書く
     const shown = ymd(addDays(parse(x.key), x.col));
     const move = e.eid ? `data-movable="1" data-ext="1" data-day="${shown}" data-a="${x.a ?? ''}" data-dur="${x.a == null ? 0 : x.b - x.a}" data-allday="${x.a == null ? 1 : 0}"` : '';
     const editing = ui.draft && ui.draft.mode === 'edit' && ui.draft.key === x.key && ui.draft.n === x.n;
-    return `<button class="ev ext${col ? ' tint' : ''}${editing ? ' editing' : ''}" style="${style}" data-action="ext" data-k="${x.key}" data-n="${x.n}" ${move} aria-label="${esc(`${e.title} ${when}（${e.cal}）`)}">
-      ${mode === 'day' && !e.allDay ? `<i class="tm num">${when}</i>` : ''}<b>${esc(e.title)}</b>${mode === 'day' ? `<span>${esc(e.cal)}</span>` : ''}${resizable(x) && !editing ? '<i class="rz up" data-rz="ext" data-edge="top"></i><i class="rz" data-rz="ext"></i>' : ''}</button>`;
+    return `<button class="ev ext${col ? ' tint' : ''}${x.up ? ' jn-up' : ''}${x.down ? ' jn-dn' : ''}${editing ? ' editing' : ''}" style="${style}" data-action="ext" data-k="${x.key}" data-n="${x.n}" ${move} aria-label="${esc(`${e.title} ${when}（${e.cal}）`)}">
+      ${mode === 'day' && !e.allDay ? `<i class="tm num">${run ? `${hm(x.a)}〜${hm(x.runB)}` : when}</i>` : ''}<b>${esc(run ? x.runT : e.title)}</b>${mode === 'day' ? `<span>${esc(e.cal)}</span>` : ''}${resizable(x) && !editing ? '<i class="rz up" data-rz="ext" data-edge="top"></i><i class="rz" data-rz="ext"></i>' : ''}</button>`;
   }
 
   // ---------- 自分のカレンダーの予定を書き換える（動かす・名前・削除・追加） ----------
@@ -2056,7 +2144,7 @@
   // 今日の勉強のコマ（時間つき・今日に置いてあるもの）
   function todayStudy() {
     const t = today(), days = weekDaysOf(t);
-    const skip = restPlan(t).skip;   // やらなくてよいコマは、終わっても知らせない
+    const skip = restPlan(t).no;   // 決まりでやらないコマは、終わっても知らせない
     return weekEvents(days).filter(x => x.p.type === 'study' && x.a != null && diff(t, x.shown) === 0 && !skip.has(`${x.key}|${x.uid}`))
       .sort((p, q) => p.a - q.a);
   }
@@ -2078,7 +2166,9 @@
   function showFinish(x) {
     rememberFinish(`${x.key}|${x.uid}`);
     const t = today(), nowMin = new Date().getHours() * 60 + new Date().getMinutes();
-    const next = todayStudy().find(y => y.a >= nowMin && y.uid !== x.uid);
+    // 低電力の日：これで上限に届くなら、次のコマは出さない
+    const rp = restPlan(t), last = rp.lv === 'low' && !isDaily(x) && rp.cap - rp.done <= 1;
+    const next = last ? null : todayStudy().find(y => y.a >= nowMin && y.uid !== x.uid && !rp.skip.has(`${y.key}|${y.uid}`));
     const mins = Math.round(x.hours * 60);
     const confetti = Array.from({ length: 28 }, (_, i) =>
       `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 7) * 0.12}s;--r:${(i * 53) % 360}deg;--h:${(i * 47) % 360};--pc:var(--${POP_CONFETTI[i % POP_CONFETTI.length]})"></i>`).join('');
@@ -2092,7 +2182,7 @@
         <div class="fin-big">✓</div>
         <h2>${mins}分おつかれさま！</h2>
         <p class="fin-what">${esc(evName(x))}${x.u && x.u.k != null ? ` ${'①②③④'[x.u.k]}` : ''}　<span class="num">${hm(x.a)}〜${hm(x.b)}</span></p>
-        ${next ? `<p class="fin-next">${next.a - nowMin <= 5 ? '5分休憩' : '休憩'} → 次は <b>${esc(evName(next))}</b>（<span class="num">${hm(next.a)}〜</span>）<br>あと <b class="num" data-cd="${atMin(t, next.a)}">${fmtLeft(atMin(t, next.a) - Date.now())}</b></p>` : '<p class="fin-next">今日のコマはこれで最後です</p>'}
+        ${next ? `<p class="fin-next">${next.a - nowMin <= 5 ? '5分休憩' : '休憩'} → 次は <b>${esc(evName(next))}</b>（<span class="num">${hm(next.a)}〜</span>）<br>あと <b class="num" data-cd="${atMin(t, next.a)}">${fmtLeft(atMin(t, next.a) - Date.now())}</b></p>` : `<p class="fin-next">${last ? '低電力の日なので、今日はこれで終わり。あとは休む' : '今日のコマはこれで最後です'}</p>`}
         <div class="fin-btns">
           <button class="btn fin-later" type="button" data-fin="close">やってない</button>
           ${x.hours ? '<button class="btn fin-carry" type="button" data-fin="stock">貯めたコマへ</button>' : ''}
@@ -2119,7 +2209,7 @@
       if (!b) return;
       if (b.dataset.fin === 'done') {
         if (!isDone(x.key, x.u)) toggleCheck(x.key, x.uid);
-        render(); toast(`記録しました（＋${fmtGain(x.hours)}）`);
+        render(); toast(doneMsg(`記録しました（＋${fmtGain(x.hours)}）`, today()));
       } else if (b.dataset.fin === 'stock') {
         stockIt(x); save(); render(); toast('「貯めたコマ」に入れました');
       }
@@ -2572,9 +2662,14 @@
     }).join('');
     return `
       <div class="chips" role="group" aria-label="時間割パターン">${chips}</div>
-      <div class="section-h" style="margin-top:8px"><span class="small muted">「週次計画」の時間割パターンで、どの週にどれを使うか決まります。</span>
+      <div class="section-h" style="margin-top:8px"><span class="small muted">どの週にどれを使うかは、「計画」タブで決まります。</span>
         <button class="btn small edit-toggle" data-action="edit" aria-pressed="${ui.edit}">${ui.edit ? '編集を終える' : '編集'}</button></div>
       ${groups}`;
+  }
+  // 選んでいる時間割の札が横に隠れていたら、見える位置まで寄せる
+  function showPat() {
+    const box = $view.querySelector('.chips'), on = box && box.querySelector('[aria-pressed="true"]');
+    if (on) box.scrollLeft = on.offsetLeft - box.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
   }
 
   // ---------- 全体 ----------
@@ -2589,7 +2684,7 @@
         <div class="card"><div class="k">試験まで</div><div class="v num">${left > 0 ? `${left}<small>日</small>` : left === 0 ? '今日' : '終了'}</div><div class="s">${mdw(examD())} 1日目</div></div>
         <div class="card"><div class="k">累計（今週まで）</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(cumT)}h</small></div><div class="s">目標の ${pct(cumA, cumT)}%</div></div>
         <div class="card"><div class="k">計画全体</div><div class="v num">${fmtH(sumTo(actual, N))}<small>/${fmtH(total)}h</small></div><div class="s">第${cur}週 / 全${N}週</div></div>
-        <div class="card"><div class="k">終えた週</div><div class="v num">${doneN}<small>/${N}週</small></div><div class="s">「週」で完了にした数</div></div>
+        <div class="card"><div class="k">終えた週</div><div class="v num">${doneN}<small>/${N}週</small></div><div class="s">「計画」タブで「終えた」にした週</div></div>
       </div>`;
     return `${kpis}
       <div class="section-h"><h2>累計の勉強時間</h2></div>
@@ -3002,7 +3097,7 @@
       case 'dayback': backToWeek(); ui.scrollNow = true; render(); break;
       case 'quickdone': {
         const uid = el.dataset.u, on = toggleCheck(el.dataset.d, uid);
-        render(); toast(on ? `記録しました（＋${fmtGain(unitHours(uid))}）` : '未完了に戻しました'); break;
+        render(); toast(on ? doneMsg(`記録しました（＋${fmtGain(unitHours(uid))}）`, today()) : '未完了に戻しました'); break;
       }
       case 'slp-h': setSlp(el.dataset.d, { h: +el.dataset.v }); ui.slpEdit = null; render(); break;
       case 'slp-t': ui.slpEdit = el.dataset.d; setSlp(el.dataset.d, { [el.dataset.k]: slpRec(el.dataset.d)[el.dataset.k] ? 0 : 1 }); render(); break;

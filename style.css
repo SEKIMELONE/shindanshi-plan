@@ -764,32 +764,109 @@ body.on-day .settings-btn { position: fixed; z-index: 7; }
 .focus-veil.before { justify-content: flex-end; border-bottom: 1px dashed var(--muted); }
 .focus-veil.after { justify-content: flex-start; border-top: 1px dashed var(--muted); }
 
-/* 睡眠と休養：入力、低電力の日・休養の日の印 */
-.lv { font-style: normal; font-size: 9.5px; font-weight: 800; line-height: 1; padding: 2px 4px; margin-left: 3px; border-radius: 5px; background: var(--now-soft); color: var(--now); white-space: nowrap; }
+/* 睡眠と休養：低電力の日・休養の日の印（日付の下）、休みのコマ、その日の過ごし方の札 */
+.lv { display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-size: 10.5px; font-weight: 800; line-height: 1; padding: 3px 6px; border-radius: 99px; background: var(--now-soft); color: var(--now); white-space: nowrap; }
 .lv.rest { background: var(--good-soft); color: var(--good); }
-.ev.rest-off { opacity: .38; }
-.ev.rest-off b { text-decoration: line-through; text-decoration-thickness: 1px; }
-.slp-hd { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-.slp-hd b { font-size: 15px; font-weight: 800; }
-.slp-hd span { font-size: 12px; color: var(--muted); }
-.slp-hd .chip { margin-left: auto; min-height: 30px; padding: 3px 11px; font-size: 12px; }
+.lv.one { background: var(--surface-2); color: var(--muted); }
+.lv-ic { width: 20px; height: 12px; flex: none; }
+.lvrow { display: flex; justify-content: center; align-items: center; height: 18px; margin-top: 2px; }
+.lvrow .lv-ic { width: 17px; height: 10px; }
+.col.lv-low:not(.today), .col.lv-ultra:not(.today) { background: color-mix(in srgb, var(--now-soft) 38%, transparent); }
+.col.lv-rest:not(.today) { background: color-mix(in srgb, var(--good-soft) 45%, transparent); }
+.col.today.lv-rest { background: color-mix(in srgb, var(--good-soft) 60%, transparent); }
+/* 休みのコマ：中を抜いて点線に。「終わった」（取り消し線と ✓）と見分けられるように、線は引かない */
+.cal .ev.study.rest-off:not(.done) { background: var(--surface); border: 1.5px dashed color-mix(in srgb, var(--c) 45%, var(--border)); box-shadow: none; }
+.cal .ev.study.rest-off:not(.done) :is(b, span, small, .tm) { color: var(--faint); font-weight: 500; }
+.off-tag { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 10px; font-weight: 800; line-height: 1; padding: 2px 5px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+.ev.rest-off b { padding-right: 32px; }
+.cal-body .ev.fit-0 .off-tag { display: none; }
+/* つなげて見せる睡眠 */
+.cal .col .ev.ext.jn-up { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+.cal .col .ev.ext.jn-dn { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.cal .col .ev.ext.jn-up > :is(b, span, .tm) { visibility: hidden; }
+
+.slp-hd { display: flex; align-items: center; gap: 4px 8px; }
+.slp-hd b { font-size: 16px; font-weight: 800; white-space: nowrap; }
+.slp-hd .lv-ic { width: 26px; height: 15px; color: var(--now); }
+.slp.rest .slp-hd .lv-ic { color: var(--good); }
+.slp-hd .chip { margin-left: auto; flex: none; min-height: 30px; padding: 3px 11px; font-size: 12px; }
 .slp.low .slp-hd b, .slp.ultra .slp-hd b { color: var(--now); }
 .slp.rest .slp-hd b { color: var(--good); }
 .banner.slp > div { flex: 1; min-width: 0; }
-.banner.slp.low, .banner.slp.ultra { background: var(--now-soft); }
-.banner.slp.rest { background: var(--good-soft); }
-.slp ul { margin: 6px 0 0; padding-left: 1.2em; font-size: 12.5px; line-height: 1.55; }
-.slp .slp-bed { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.card.side.slp.low, .card.side.slp.ultra, .banner.slp.low, .banner.slp.ultra { background: color-mix(in srgb, var(--now-soft) 55%, var(--surface)); }
+.card.side.slp.rest, .banner.slp.rest { background: color-mix(in srgb, var(--good-soft) 55%, var(--surface)); }
+.slp .slp-why { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.slp-main { margin-top: 8px; }
+.slp-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 4px; font-size: 14px; font-weight: 800; line-height: 1.2; }
+.slp-big b { font-size: 32px; font-weight: 900; line-height: 1; }
+.slp-big.sm b { font-size: 22px; }
+.slp-big small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.slp-big.ok { font-size: 18px; color: var(--good); }
+.pips { display: inline-flex; gap: 4px; align-self: center; margin-left: 8px; }
+.pips i { width: 16px; height: 16px; border-radius: 5px; border: 2px solid var(--now); background: var(--surface); }
+.pips i.on { background: var(--good); border-color: var(--good); }
+.pips i.on::after { content: "✓"; display: block; font-style: normal; font-size: 11px; font-weight: 900; line-height: 12px; text-align: center; color: var(--surface); }
+.slp-do { margin: 10px 0 0; display: grid; gap: 8px; }
+.slp-do > div { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.slp-do dt { font-size: 12px; font-weight: 800; color: var(--muted); }
+.slp-do .go dt { color: var(--text); }
+.slp-do dd { margin: 0; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.slp-do dd small { flex-basis: 100%; font-size: 12px; line-height: 1.5; color: var(--text); }
+.sc { display: inline-flex; align-items: baseline; gap: 2px; padding: 4px 9px; border-radius: 99px; font-size: 12.5px; font-weight: 800; line-height: 1.2; background: var(--c); color: #fff; }
+.slp-do .no .sc { background: var(--surface); color: var(--muted); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--border); }
+.slp .slp-do .sc b { font-size: 12px; font-weight: inherit; color: inherit; }
+.slp-do .chip { min-height: 28px; padding: 3px 10px; font-size: 12px; white-space: normal; line-height: 1.25; }
+.slp-notes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 3px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.slp-notes li { padding-left: 11px; position: relative; }
+.slp-notes li::before { content: ""; position: absolute; left: 1px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.slp .slp-bed { margin: 10px 0 0; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 12px; line-height: 1.5; color: var(--muted); }
 .slp-form { margin-top: 8px; }
 .slp-t { display: flex; flex-wrap: wrap; gap: 6px; }
 .slp-form .chip { white-space: normal; text-align: center; line-height: 1.25; font-size: 12.5px; padding: 5px 10px; }
-.slp-q { margin: 10px 0 5px; font-size: 13px; font-weight: 700; }
+.slp-q { margin: 12px 0 5px; font-size: 13px; font-weight: 700; }
+.slp-q.first { margin-top: 0; font-size: 12px; color: var(--muted); }
 .slp-q small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
 .slp-h { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; max-width: 420px; }
 .slp-h .chip { padding: 5px 0; min-height: 38px; }
 .slp-form .chip { flex: 0 1 auto; min-width: 0; border-radius: 16px; }
+/* コマの画面・貯めたコマの画面で、その日の決まりを一言で出す */
+.lv-note { display: flex; align-items: center; gap: 8px; margin: 10px 0; padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; line-height: 1.45; background: var(--now-soft); color: var(--text); }
+.lv-note .lv-ic { color: var(--now); }
+.lv-note.rest { background: var(--good-soft); }
+.lv-note.rest .lv-ic { color: var(--good); }
+.stk-g summary .lv { padding: 3px 8px; }
+@media (min-width: 640px) {
+  .banner.slp .slp-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 28px; align-items: start; }
+  .banner.slp .slp-do { margin: 0; }
+  .banner.slp .slp-notes { grid-column: 1 / -1; }
+}
 @media (max-width: 639px) {
   .side .slp-h { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .side .slp-form .chip { font-size: 11.5px; padding: 5px 6px; }
-  .side .slp-h .chip { padding: 5px 0; }
+  .side .slp-h .chip { padding: 5px 0; white-space: nowrap; letter-spacing: -.03em; }
+  /* 幅がないので、電池の絵は出さず文字だけにする */
+  .lvrow .lv { font-size: 9px; padding: 3px 4px; letter-spacing: -.02em; }
+  .lvrow .lv-ic { display: none; }
+  .side .slp-do > div { grid-template-columns: 1fr; gap: 3px; }
+  .side .slp-hd .lv-ic { display: none; }
+  .side .slp-hd b { font-size: 15px; }
+  .side .slp-hd .chip { padding: 3px 9px; }
+  .side .pips { margin-left: 0; flex-basis: 100%; }
+  .cal:not(.day) .off-tag { display: none; }
+  .cal:not(.day) .ev.rest-off b { padding-right: 0; }
 }
+
+/* 15分のコマ：週の画面でも名前が読めるように、枠を細くして字を詰める */
+.cal:not(.day) .col .ev.study.tiny { padding: 0 5px; border-width: 1px; border-radius: 4px; flex-direction: row; align-items: center; }
+.cal:not(.day) .col .ev.study.tiny b { font-size: 9px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.cal:not(.day) .col .ev.study.tiny :is(span, .off-tag) { display: none; }
+
+/* 広い画面では、設定の歯車はカードの外にあるので、よけなくてよい */
+@media (min-width: 900px) { main:not(.wide)::before { display: none; } .fab { right: max(16px, calc(50% - 612px)); } }
+@media (min-width: 640px) { .chips { flex-wrap: wrap; overflow: visible; } }
+/* 1日の画面：いちばん上でも、スクロールしたあとでも、「今日」と歯車の高さをそろえる */
+body.on-day main { padding-top: 0; }
+.dayhdr .dayhead { margin: 0; padding-top: 6px; }
+/* いまの予定の名前が長いときは「…」で切る（時計は必ず出す） */
+.now-card.idle .k > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.now-card .k .clock { flex: none; margin-left: 8px; }
