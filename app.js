@@ -165,11 +165,12 @@
     markStuck();
     if (ui.tab === 'cal' && ui.scrollNow) {
       ui.scrollNow = false;
-      const el = $view.querySelector('.day-main .nowline, .cal-body .nowline'), wk = $view.querySelector('.wk-area');
+      const el = $view.querySelector('.day-main .nowline, .cal-body .nowline'), wk = $view.querySelector('.wk-area'), body = $view.querySelector('.cal-body');
       const y = e => e.getBoundingClientRect().top + scrollY;
-      if (wk) {   // 週：カレンダー全体が見える位置。画面が低くて今の時刻が下にはみ出すときだけ、今の時刻まで動かす
-        const top = y(wk), seen = innerHeight - TABS_H - 24;
-        scrollTo(0, el && y(el) - top > seen ? y(el) - innerHeight * 0.6 : top);
+      if (wk) {   // 週：上から順に見せる。下がはみ出すときは、6時台だけ見出しの下に隠して24時まで見せる
+        const top = y(wk), over = y(body) + body.offsetHeight + 4 - top - innerHeight;
+        const at = top + Math.max(0, Math.min(hpx, over));
+        scrollTo(0, el && y(el) - at > innerHeight - 60 ? y(el) - innerHeight * 0.6 : at);   // それでも今の時刻が見えないときだけ、今の時刻まで動かす
       } else {    // 1日：今の時刻が見える位置。今日でなければ朝6時から
         scrollTo(0, el ? Math.max(0, y(el) - innerHeight * 0.3) : 0);
       }
@@ -184,7 +185,6 @@
   }
 
   // 週の画面：「貯めたコマ」から下の6時〜24時が、下のタブの上までに収まる1時間の高さにする。変わったら true
-  const TABS_H = 58;
   let viewW = 0, viewH = 0;
   function readView() {   // スマホのアドレスバーの出入りくらいの高さの変化では、大きさを変えない
     if (innerWidth === viewW && Math.abs(innerHeight - viewH) <= 100) return false;
@@ -195,8 +195,11 @@
     readView();
     const h = q => { const e = $view.querySelector(q); return e ? e.offsetHeight : 0; };
     if (!$view.clientWidth) return false;
-    const used = h('.wk-pin') + 6 + h('.cal-sticky') + Math.min(70, h('.cal-allday')) + TABS_H + 10;
-    const px = Math.max(HOUR_MIN, Math.min(HOUR_MAX, Math.floor((viewH - used) / (MAX_H - MIN_H) * 2) / 2));
+    // 下のタブはスクロール中は隠れるので、その分は数えない
+    const room = viewH - h('.wk-pin') - h('.cal-sticky') - (ui.adOpen ? 70 : 0) - 10, half = v => Math.floor(v * 2) / 2;
+    const all = half(room / (MAX_H - MIN_H));        // 6時〜24時が全部入る大きさ
+    const main = half(room / (MAX_H - MIN_H - 1));   // 7時〜24時が入る大きさ
+    const px = Math.max(HOUR_MIN, Math.min(HOUR_MAX, Math.max(all, Math.min(HOUR_READ, main))));
     if (px === HOUR_PX) return false;
     HOUR_PX = px;
     return true;
@@ -281,14 +284,15 @@
   // ---------- カレンダー（メイン画面） ----------
   const SHORT = { '財務・会計': '財務', '経済学': '経済', '企業経営理論': '企業', '運営管理': '運営', '経営情報システム': '情報', '経営法務': '法務', '中小企業経営・政策': '中小' };
   let HOUR_PX = 40;                     // 週表示の1時間の高さ。6時〜24時が1画面に収まるように fitHour が決める
-  const HOUR_MIN = 34, HOUR_MAX = 52;   // これより縮めるとコマの名前が読めない／これより広げても見やすくならない
+  const HOUR_MIN = 34, HOUR_MAX = 60;   // これより縮めるとコマの名前が読めない／これより広げても見やすくならない
+  const HOUR_READ = 44;                 // 低い画面では、6時台が見出しの下に隠れてもよいので、この高さまでは大きくする
   const DAY_HPX = 64;                   // 日表示の1時間の高さ（15分＝16px）
   let hpx = HOUR_PX;                    // いま表示中の画面の1時間の高さ（ドラッグで使う）
   const snap = () => (ui.day ? 5 : 10);  // 移動は10分刻み（大学の時限が10分単位なので）。1日の拡大表示では5分刻み
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v131';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v132';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -875,6 +879,9 @@
     }).join('');
     const adGutter = adOver ? `<button class="ad-tog" data-action="adtoggle" aria-expanded="${!!ui.adOpen}" aria-label="終日の段を${ui.adOpen ? 'たたむ' : 'ひらく'}">終日<i>${ui.adOpen ? '▴' : '▾'}</i></button>` : '終日';
 
+    // 終日の段も、見出しと一緒に上に残す。ひらいて長くなっているときは残さない
+    const adRow = `<div class="cal-row cal-allday"><div class="gutter">${adGutter}</div>${allday}</div>`;
+
     const hours = [];
     for (let h = MIN_H + 1; h < MAX_H; h++) hours.push(`<span class="hl num" style="top:${(h - MIN_H) * HOUR_PX}px">${h}:00</span>`);
     const cols = days.map((_, k) => {
@@ -913,8 +920,9 @@
             <button class="navbtn" data-action="calweek" data-v="1" ${w >= N ? 'disabled' : ''} aria-label="次の週">›</button>
           </div>
           <div class="cal-row cal-head"><div class="gutter"></div>${head}</div>
+          ${ui.adOpen ? '' : adRow}
         </div>
-        <div class="cal-row cal-allday"><div class="gutter">${adGutter}</div>${allday}</div>
+        ${ui.adOpen ? adRow : ''}
         <div class="cal-row cal-body" style="height:${(MAX_H - MIN_H) * HOUR_PX}px"><div class="gutter">${hours.join('')}</div>${cols}</div>
       </div>
       </div>
@@ -2425,7 +2433,8 @@
     let allDay = drag.allDay;
     if (drag.flex) {   // 時間の欄の上に来たら時間つき、それより上なら「終日」
       const body = $view.querySelector('.cal-body');
-      allDay = !body || drag.y < body.getBoundingClientRect().top;
+      const head = $view.querySelector('.cal-sticky');   // 終日の段は見出しと一緒に上に残るので、その下の端で分ける
+      allDay = !body || drag.y < Math.max(body.getBoundingClientRect().top, head ? head.getBoundingClientRect().bottom : 0);
     }
     if (drag.flex && drag.ghost.dataset.zone !== String(allDay)) {
       drag.ghost.dataset.zone = String(allDay);
