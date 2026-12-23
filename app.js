@@ -260,7 +260,7 @@
   const MIN_H = 0;                      // 夜中の予定も置けるように0時から表示（開いたときは朝の位置まで動かす）
   const START_H = 7;                    // 開いたときに上に来る時刻
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v127';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v128';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -746,18 +746,18 @@
       main = `<div class="slp-big">勉強は<b class="num">0</b>コマ</div>${notes(['財務の1問もなし', 'バイトや人との予定も入れない', n === 0 && '今日のうちに次の休養の日（2〜3週後）を決めて、カレンダーに「休養の日」と入れる'])}`;
     } else if (lv === 'ultra') {
       main = n < 0 ? '' : `<div class="slp-big">診断士は<b class="num">0</b>コマ</div>
-        ${pl.off.length ? `<dl class="slp-do">${row('no', '休み', subjChips(pl.off))}</dl>` : ''}${notes(['休んだ分は、明日に取り返さない', nap && '昼も一人で休む'])}`;
+        ${pl.off.length ? `<dl class="slp-do">${row('no', '休み', subjChips(pl.off))}</dl>` : ''}${notes(['休みのコマは動かさなくてよい。週が終わると「貯めたコマ」に入る', nap && '昼も一人で休む'])}`;
     } else if (lv === 'low') {
       const left = Math.max(0, pl.cap - pl.done);
       const pips = !pl.cap ? '' : `<span class="pips" role="img" aria-label="${pl.cap}コマのうち${pl.done}コマ終わり">${Array.from({ length: Math.max(pl.cap, pl.done) }, (_, i) => `<i${i < pl.done ? ' class="on"' : ''}></i>`).join('')}</span>`;
       if (n < 0) main = pl.cap ? `<div class="slp-big sm"><b class="num">${pl.done}</b>コマやった<small>（上限 ${pl.cap}コマ）</small></div>` : '';
       else if (!pl.cap) main = `<div class="slp-big sm">今日は診断士のコマなし</div>${notes([nap])}`;
-      else if (!left) main = `<div class="slp-big ok">今日の分は終わり${pips}</div>${notes(['あとは休む。残りは明日に足さない', nap])}`;
+      else if (!left) main = `<div class="slp-big ok">今日の分は終わり${pips}</div>${notes(['あとは休む。残りは動かさなくてよい', nap])}`;
       else {
         const eco = pl.picks.some(x => hasSubj(x, ECO_SUBJ));
         main = `<div class="slp-big">あと<b class="num">${left}</b>コマ${pips}</div>
           <dl class="slp-do">${row('go', 'やる', subjChips(pl.picks) + (pl.need ? btn('stock', `貯めたコマから${pl.need}つ`) : ''), `${READ_ONLY}。問題や△×の解き直しはしない${eco ? '。経済は新しい範囲だけ' : ''}${pl.need ? '。貯めたコマは企業経営理論などから' : ''}`)}${row('no', '休み', subjChips(pl.off))}</dl>
-          ${notes(['休みのコマは、明日に足さない', nap])}`;
+          ${notes(['休みのコマは動かさなくてよい。週が終わると「貯めたコマ」に入る', nap])}`;
       }
     }
     const head = lv ? LEVEL[lv][1] : none ? (n === 0 ? '昨日の睡眠' : '睡眠の記録なし') : 'ふつうの日';
@@ -771,12 +771,11 @@
     const rp = restPlan(d);
     return rp.lv === 'low' && rp.cap && rp.done >= rp.cap ? `${txt}。今日の分は終わり。あとは休む` : txt;
   }
-  // 決まりに合わない日へコマを置こうとしたら、一度だけ確かめる（決めるのは本人）
+  // 休養の日へコマを置こうとしたら、一度だけ確かめる（決めるのは本人）
   function okToPlace(key, uid, day) {
     const u = findUnit(key, uid), x = u && slotInfo(u, parse(key));
     if (!x || x.done || diff(x.shown, day) === 0) return true;
     if (isRest(day)) return confirm(`${mdw(day)}は休養の日です。コマを置かない決まりですが、置きますか？`);
-    if (!x.hidden && !isDaily(x) && diff(x.shown, day) === 1 && ['low', 'ultra'].includes(levelOf(x.shown))) return confirm(`${mdw(x.shown)}は${LEVEL[levelOf(x.shown)][1]}です。残ったコマは翌日に足さない決まりですが、置きますか？`);
     return true;
   }
 
