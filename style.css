@@ -424,12 +424,7 @@ dialog::backdrop { background: rgba(10, 12, 16, .45); }
 
 /* ---------- 予定を入れる・直すシート（Googleカレンダーふう） ---------- */
 .cal-body .col { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.ev.draft { z-index: 5; background: var(--c); color: var(--ink, #fff); box-shadow: 0 4px 14px color-mix(in srgb, var(--c) 45%, transparent); border-radius: 6px; cursor: text; animation: draft-in .16s ease-out; }
-.ev.draft b { color: var(--ink, #fff); font-weight: 700; }
-.ev.draft .tm { color: var(--ink, #fff); opacity: .85; font-style: normal; font-size: 10px; }
-.ad .ev.draft { order: 100; }
 .ev.editing { opacity: .25; }
-@keyframes draft-in { from { transform: scale(.96); opacity: .4; } }
 
 .evsheet { position: fixed; inset: auto; margin: 0; left: 8px; top: 8px; width: 412px; max-width: none; max-height: none; overflow: visible; z-index: 30;
   border: 0; padding: 16px; background: transparent; color: var(--text); box-shadow: none; animation: sheet-in .14s ease-out; pointer-events: none; }
@@ -522,7 +517,7 @@ body:has(.ev.resizing), body:has(.ev.resizing) * { cursor: ns-resize !important;
 .es-in { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; padding: 8px 0; outline: none; resize: none; line-height: 1.5; }
 .es-in::placeholder { color: var(--faint); }
 .es-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 0 4px 40px; }
-@media (prefers-reduced-motion: reduce) { .evsheet, .ev.draft { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .evsheet { animation: none; } }
 .ev .rz.up { top: -2px; bottom: auto; }
 .evsheet.glide { transition: top .24s cubic-bezier(.2, .8, .2, 1), left .24s cubic-bezier(.2, .8, .2, 1); }
 .evsheet.glide .es-scroll, .evsheet.glide .es-pointer { transition: max-height .24s cubic-bezier(.2, .8, .2, 1), top .24s cubic-bezier(.2, .8, .2, 1), left .24s cubic-bezier(.2, .8, .2, 1); }
@@ -547,9 +542,11 @@ dialog.evsheet { border: 0; border-radius: 0; box-shadow: none; background: tran
 .ev.study:not(.done) span, .ev.study:not(.done) small, .ev.study:not(.done) .tm { color: rgba(21, 24, 29, .78); }
 .ev.ext.tint { background: color-mix(in srgb, var(--c) 12%, var(--surface)); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--c) 65%, transparent); }
 .ev.ext.tint b { font-weight: 500; color: var(--muted); }
-/* 押して直している予定：形・太さ・文字の大きさは変えず、色だけ濃くする */
+/* 押して直している予定・書いている途中の新しい予定：形・太さ・文字の大きさは変えず、色だけ濃くする */
 .ev.ext.ed { z-index: 5; background: var(--c); box-shadow: none; }
-.ev.ext.ed :is(b, span, small, .tm) { color: var(--tx); }
+.ev.ext.ed :is(b, span, small, .tm, .gt) { color: var(--tx); }
+.cal-body .ev.ed.fit-1 .gt { display: block; flex: none; line-height: 1.15; }   /* 低い枠でも、引っぱっている間の時刻は出す */
+.ev.ed.stk .rz { display: none; }
 
 /* いまのコマ：形はそのまま、左の線と影の色だけ変える */
 .ev.study.is-now:not(.done) { box-shadow: inset 4px 0 0 var(--now), 0 1px 4px color-mix(in srgb, var(--now) 55%, transparent); }
@@ -1063,8 +1060,6 @@ details.set-card .steps { margin: 0 0 12px; font-size: 13px; color: var(--muted)
 .es-stk-go { display: flex; align-items: center; gap: 8px; width: 100%; margin: 2px 0 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 700; text-align: left; cursor: pointer; }
 .es-stk-go .es-ic { width: 18px; height: 18px; color: var(--muted); }
 .es-stk-go span { flex: 1; }
-.ev.draft.stk :is(.tm, .rz) { display: none; }
-.ev.draft.stk b { font-size: 10.5px; line-height: 1.1; }
 .es-stk-body { padding-bottom: 8px; }
 .es-stk-w { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
 .es-stk-w b { font-size: 17px; }

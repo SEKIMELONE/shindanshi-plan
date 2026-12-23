@@ -331,7 +331,7 @@
     const hdr = ui.day && $view.querySelector('.cal-sticky');   // 1日の画面：右側のまとめを、見出しの下に止める
     if (hdr) document.documentElement.style.setProperty('--dayhdr-h', `${hdr.offsetHeight + (pin ? pin.offsetHeight : 0)}px`);
     $view.classList.add('measuring');   // 長さを変える取っ手は枠から2pxはみ出すので、測る間は外す（はみ出しと数えると、名前がいつも1行に縮む）
-    $view.querySelectorAll('.cal-body .col .ev:not(.ghost):not(.draft)').forEach(el => {
+    $view.querySelectorAll('.cal-body .col .ev:not(.ghost)').forEach(el => {
       el.classList.remove('fit-1', 'fit-0', 'fit-notm', 'fit-clip');
       el.querySelectorAll('.clip-hide').forEach(x => x.classList.remove('clip-hide'));
       el.querySelectorAll(':scope > :is(span, small, b)').forEach(x => x.style.removeProperty('-webkit-line-clamp'));
@@ -406,7 +406,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v163';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v164';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1561,7 +1561,7 @@
   };
   // 下の端を引っぱって長さを変えられる予定：時間つきで、同じ日のうちに終わるもの
   const resizable = x => x.a != null && x.e.eid && !x.e.allDay && new Date(x.e.start).toDateString() === new Date(x.e.end - 1).toDateString();
-  const DRAFT = '.ev:is(.draft, .ed)';   // 吹き出しが指す予定（.draft＝書いている途中の新しい予定、.ed＝直している予定）
+  const DRAFT = '.ev.ed';   // 吹き出しが指す予定（書いている途中の新しい予定と、直している予定）
   const RZ_DRAFT = '<i class="rz up" data-rz="draft" data-edge="top"></i><i class="rz" data-rz="draft"></i>';
   // 予定の位置と高さ（週と1日の画面の、ふつうの予定と同じ決め方）
   function draftBox(d, mode) {
@@ -2027,18 +2027,14 @@
   }
 
   // カレンダーの上の下書きを、描き直さずに動かす（日や終日が変わったときだけ描き直す）
+  // 新しい予定も、ふつうの予定と同じ形で描く（違うのは色の濃さだけ）
+  const draftName = d => (d.stk ? '貯めたコマ' : d.title || '（タイトルなし）');
+  // 縁を引っぱっている間・引っぱって新しく作っている間だけ、中に時刻を出す
+  const pulling = () => !!((rz && rz.kind === 'draft' && rz.moved) || (mk && mk.active));
   function draftHtml(d, mode) {
-    const lbl = d.allDay ? '終日' : hmLabel(d.a, d.b);
-    const t = `<i class="tm num">${lbl}</i><b>${esc(d.stk ? '貯めたコマ' : d.title || '（タイトルなし）')}</b>`;
-    const c = draftColor(d), ink = `--ink:${inkOn(c)}`;
-    if (d.mode === 'edit') {   // 直していて別の日へ移した予定。見た目はふつうの予定と同じ形にする
-      const pos = d.allDay ? '' : `${draftBox(d, mode)};${mode === 'day' ? 'left:3px;width:calc(100% - 7px)' : 'left:2px;width:calc(100% - 5px)'};`;
-      return `<div class="ev ext tint ed" data-action="draft" data-day="${d.day}" data-ad="${d.allDay ? 1 : 0}" style="${pos}--c:${c};--tx:${inkOn(c)}" aria-hidden="true">${mode === 'day' && !d.allDay ? `<i class="tm num">${lbl}</i>` : ''}<b>${esc(d.title || '（タイトルなし）')}</b>${d.allDay ? '' : RZ_DRAFT}</div>`;
-    }
-    if (d.allDay) return `<div class="ev draft chip" data-action="draft" data-day="${d.day}" data-ad="1" style="--c:${c};${ink}" aria-hidden="true">${t}</div>`;
-    const ph = mode === 'day' ? DAY_HPX : HOUR_PX;
-    const a = Math.max(MIN_H * 60, d.a), top = (a - MIN_H * 60) / 60 * ph, hgt = Math.max(14, (d.b - a) / 60 * ph - 2);
-    return `<div class="ev draft${d.stk ? ' stk' : ''}" data-action="draft" data-day="${d.day}" data-ad="0" style="top:${top.toFixed(1)}px;height:${hgt.toFixed(1)}px;left:2px;width:calc(100% - 5px);--c:${c};${ink}" aria-hidden="true">${t}${RZ_DRAFT}</div>`;
+    const c = draftColor(d), pos = d.allDay ? '' : `${draftBox(d, mode)};${mode === 'day' ? 'left:3px;width:calc(100% - 7px)' : 'left:2px;width:calc(100% - 5px)'};`;
+    const tm = d.allDay ? '' : mode === 'day' ? `<i class="tm num">${hmLabel(d.a, d.b)}</i>` : pulling() ? `<i class="gt num">${hmLabel(d.a, d.b)}</i>` : '';
+    return `<div class="ev ext tint ed${d.stk ? ' stk short' : ''}" data-action="draft" data-day="${d.day}" data-ad="${d.allDay ? 1 : 0}" style="${pos}--c:${c};--tx:${inkOn(c)}" aria-hidden="true">${tm}<b>${esc(draftName(d))}</b>${d.allDay ? '' : RZ_DRAFT}</div>`;
   }
   function updateDraft() {
     const d = ui.draft;
@@ -2052,21 +2048,19 @@
     const el = $view.querySelector(DRAFT);
     // 日や終日が変わって下書きが別の段に移ったら描き直し、画面の外に出ていたら見える所までスクロールする（吹き出しの矢印が指せるように）
     if (!el || el.dataset.day !== d.day || el.dataset.ad !== (d.allDay ? '1' : '0')) { render(); showDraft(); placeSheet(); return; }
-    if (el.classList.contains('ed')) {   // 直している予定：重なりの幅も文字の大きさもそのままで、位置・色・名前だけ合わせる
-      const mode = ui.day ? 'day' : 'week', c = draftColor(d), tm = el.querySelector(':scope > .tm'), nm = el.querySelector(':scope > b');
-      if (!d.allDay) draftBox(d, mode).split(';').forEach(p => { const [k, v] = p.split(':'); el.style.setProperty(k, v); });
-      el.style.setProperty('--c', c); el.style.setProperty('--tx', inkOn(c));
-      if (tm) tm.textContent = hmLabel(d.a, d.b);
-      if (nm) nm.textContent = d.title || '（タイトルなし）';
-      fitEvents(); syncTimes(); placeSheet(); return;
-    }
-    const tmp = document.createElement('div');
-    tmp.innerHTML = draftHtml(d, ui.day ? 'day' : 'week');
-    const n = tmp.firstElementChild;
-    el.style.cssText = n.style.cssText; el.className = n.className;
-    el.innerHTML = n.innerHTML;
-    syncTimes();
-    placeSheet();
+    // 重なりの幅も文字の大きさもそのままで、位置・色・名前だけ合わせる
+    const mode = ui.day ? 'day' : 'week', c = draftColor(d), tm = el.querySelector(':scope > .tm'), nm = el.querySelector(':scope > b');
+    if (!d.allDay) draftBox(d, mode).split(';').forEach(p => { const [k, v] = p.split(':'); el.style.setProperty(k, v); });
+    el.style.setProperty('--c', c); el.style.setProperty('--tx', inkOn(c));
+    el.classList.toggle('stk', !!d.stk); el.classList.toggle('short', !!d.stk);   // 貯めたコマは、勉強のコマと同じ低い形
+    if (tm) tm.textContent = hmLabel(d.a, d.b);
+    if (nm) nm.textContent = draftName(d);
+    let gt = el.querySelector(':scope > .gt');
+    if (!tm && !d.allDay && pulling()) {
+      if (!gt) { gt = document.createElement('i'); gt.className = 'gt num'; el.prepend(gt); }
+      gt.textContent = hmLabel(d.a, d.b);
+    } else if (gt) gt.remove();
+    fitEvents(); syncTimes(); placeSheet();
   }
   // 時刻を打っている途中（「16」の「1」など）は欄を作り直さず、手が止まるか欄を離れたら、下書きと重なりの表示に反映する
   let timeTimer = 0;
@@ -2657,7 +2651,7 @@
     if (!r.moved) return;
     dragEndedAt = Date.now();
     if (ui.sel.size) { ui.sel.clear(); setTimeout(render, 0); }   // 何か操作したら選択はやめる
-    if (r.kind === 'draft') { if (ok) drawSheet(); return; }
+    if (r.kind === 'draft') { if (ok) drawSheet(); updateDraft(); return; }
     if (!ok || (r.a === r.a0 && r.b === r.b0)) { render(); return; }
     const e2 = r.ev, ns = e2.start + (r.a - r.a0) * 60000, ne = e2.start + (r.b - r.a0) * 60000;
     extOps([{ op: 'xmove', cid: e2.cid, eid: e2.eid, start: e2.start, newStart: ns, newEnd: ne }], () => { e2.start = ns; e2.end = ne; }, `「${e2.title}」を ${hm(r.a)}〜${hm(r.b)} にしました`);
@@ -2712,7 +2706,7 @@
       if (!was || !ui.draft) return;
       dragEndedAt = Date.now();
       if (ui.sel.size) ui.sel.clear();
-      if (sheetOpen()) { drawSheet(); revealDraft(); } else openSheet(ui.draft);
+      if (sheetOpen()) { drawSheet(); updateDraft(); revealDraft(); } else openSheet(ui.draft);
       return;
     }
     if (!drag || e.pointerId !== drag.id) return;
@@ -3006,7 +3000,7 @@
         first = '';
       });
     });
-    return `<div class="t-h"><h2>科目別ガントチャート</h2></div>
+    return `<div class="t-h"><h2>科目別ガントチャート（目安）</h2></div>
       <div class="gantt-wrap"><div class="gantt">${html}</div></div>`;
   }
 
