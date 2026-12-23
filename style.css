@@ -643,7 +643,7 @@ body.on-week main::before { display: none; }
 .rl-ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .rl-b .lv-ic { width: 26px; height: 15px; margin: 2px 0 3px; }
 .rl.lv-low .rl-b, .rl.lv-ultra .rl-b, .rl.hot .rl-b { color: var(--now); }
-.rl.lv-rest .rl-b { color: var(--good); }
+.rl.lv-rest .rl-b, .rl.lv-full .rl-b { color: var(--good); }
 .rl.ask .rl-b::after { content: ""; position: absolute; right: 5px; top: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--now); }
 .rl.open .rl-b { background: var(--accent-soft); }
 .rl-tip { display: none; position: absolute; left: 16px; right: 16px; top: 100%; z-index: 1; cursor: default; }
@@ -711,7 +711,7 @@ body.on-week main::before { display: none; }
 .slp-hd { display: flex; align-items: center; gap: 4px 8px; }
 .slp-hd b { font-size: 16px; font-weight: 800; white-space: nowrap; }
 .slp-hd .lv-ic { width: 26px; height: 15px; color: var(--now); }
-.slp.rest .slp-hd .lv-ic { color: var(--good); }
+.slp.rest .slp-hd .lv-ic, .slp-hd.full .lv-ic { color: var(--good); }
 .slp-hd .chip { margin-left: auto; flex: none; min-height: 30px; padding: 3px 11px; font-size: 12px; }
 .slp.low .slp-hd b, .slp.ultra .slp-hd b { color: var(--now); }
 .slp.rest .slp-hd b { color: var(--good); }

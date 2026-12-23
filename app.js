@@ -408,7 +408,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v159';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v160';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -753,13 +753,13 @@
   const slpKey = k => `sleep_${k}`;
   const slpRec = k => S.settings[slpKey(k)] || {};
   // 判定が変わる境目（5・7・7時間半）だけで分ける。h には、その区切りのいちばん短い時間を入れる（前の30分きざみの記録も、同じ区切りに読み替えられる）
-  const SLEEP_H = [[4.5, '5時間未満', '〜5h'], [5, '7時間未満', '〜7h'], [7, '7時間半未満', '〜7.5h'], [7.5, '7時間半以上', '7.5h〜']];
+  const SLEEP_H = [[4.5, '5時間未満'], [5, '7時間未満'], [7, '7時間半未満'], [7.5, '7時間半以上']];
   const sleepOf = h => (h ? SLEEP_H.filter(([v], i) => !i || h >= v).pop() : null);
   const LEVEL = { rest: ['休養', '休養の日'], ultra: ['超低電力', '超低電力の日'], low: ['低電力', '低電力の日'] };
-  // 電池の絵（残りの量で 低電力／超低電力 を分ける）と、月の絵（休養の日）
+  // 電池の絵（残りの量で 超低電力／低電力／がんばる日＝満タン を分ける）と、月の絵（休養の日）
   const lvIcon = l => (l === 'rest'
     ? '<svg class="lv-ic" viewBox="0 0 24 14" aria-hidden="true"><path d="M14.6 1a6 6 0 1 0 3.9 9.6A5 5 0 0 1 14.6 1z" fill="currentColor"/></svg>'
-    : `<svg class="lv-ic" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1.5" width="18.5" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="21" y="4.8" width="2.2" height="4.4" rx="1" fill="currentColor"/><rect x="3.6" y="4.1" width="${l === 'ultra' ? 2 : 5.5}" height="5.8" rx="1" fill="currentColor"/></svg>`);
+    : `<svg class="lv-ic" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1.5" width="18.5" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="21" y="4.8" width="2.2" height="4.4" rx="1" fill="currentColor"/><rect x="3.6" y="4.1" width="${{ ultra: 2, low: 5.5 }[l] || 13.3}" height="5.8" rx="1" fill="currentColor"/></svg>`);
   const FIN_SUBJ = '財務・会計', ECO_SUBJ = '経済学';
   function setSlp(k, patch) {
     const o = { ...slpRec(k), ...patch };
@@ -885,9 +885,9 @@
           ${notes([nap])}`;
       }
     }
-    const head = lv ? LEVEL[lv][1] : none ? (n === 0 ? '昨日の睡眠' : '睡眠の記録なし') : 'ふつうの日';
+    const head = lv ? LEVEL[lv][1] : none ? (n === 0 ? '昨日の睡眠' : '睡眠の記録なし') : 'がんばる日';
     const edit = n > 0 || (open && none) || (mode === 'tip' && !lv && !none && !open) ? '' : btn('slp-edit', open ? '閉じる' : none ? (lv === 'rest' ? '睡眠を入れる' : '入れる') : '直す');
-    const body = `<div class="slp-hd">${lv ? lvIcon(lv) : ''}<b>${head}</b>${edit}</div>${sub ? `<p class="slp-why">${esc(sub)}</p>` : ''}${main ? `<div class="slp-main">${main}</div>` : ''}${form}${n === 0 && !open ? bedNote(d) : ''}`;
+    const body = `<div class="slp-hd${lv || none ? '' : ' full'}">${lv || !none ? lvIcon(lv) : ''}<b>${head}</b>${edit}</div>${sub ? `<p class="slp-why">${esc(sub)}</p>` : ''}${main ? `<div class="slp-main">${main}</div>` : ''}${form}${n === 0 && !open ? bedNote(d) : ''}`;
     return mode === 'side' ? `<div class="tile side slp ${lv}${lv || open ? ' w2' : ''}">${body}</div>` : body;
   }
   // 低電力の日の上限に届いたら、「記録しました」に続けて知らせる
@@ -946,7 +946,7 @@
         <button class="rl-b" type="button" data-action="tip" aria-label="${name}" aria-expanded="${!!(ui.tip && ui.tip.k === k)}">${ic}<span class="num">${label}</span></button>
         <div class="rl-tip" role="group" aria-label="${name}"><div class="rl-box">${body}</div></div></div>`);
     return `<div class="rail">
-      ${item('slp', ask ? '今日の睡眠（まだ入れていない）' : `${isT ? '今日' : mdw(sd)}の過ごし方`, lv ? lvIcon(lv) : railIc('moon'), lv ? { low: '低電力', ultra: '超低電力', rest: '休養' }[lv] : r.h ? sleepOf(r.h)[2] : '睡眠', `<div class="slp ${lv || ''}">${powerHtml(sd, 'tip')}</div>`, `${lv ? ` lv-${lv}` : ''}${ask ? ' ask' : ''}`)}
+      ${item('slp', ask ? '今日の睡眠（まだ入れていない）' : `${isT ? '今日' : mdw(sd)}の過ごし方`, lv || r.h ? lvIcon(lv) : railIc('moon'), lv ? { low: '低電力', ultra: '超低電力', rest: '休養' }[lv] : r.h ? 'がんばる' : '睡眠', `<div class="slp ${lv || ''}">${powerHtml(sd, 'tip')}</div>`, `${lv ? ` lv-${lv}` : r.h ? ' lv-full' : ''}${ask ? ' ask' : ''}`)}
       ${item('exam', '試験まで', railIc('exam'), left > 0 ? `${left}日` : left === 0 ? '今日' : '終了', `<div class="stat"><div class="k">試験まで</div><div class="v">${exam}</div>
         <div class="s">${left > 0 ? `${mdw(examD())} · あと約${Math.round(left / 7)}週` : `${md(examD())}・${md(addDays(examD(), 1))}`}</div>${left > 0 ? `<div class="s since">始めてから<b>${sinceP()}%</b></div>` : ''}</div>${ew ? `<p class="rl-p"><b>この週は1次試験</b>　${mdw(examD())}・${mdw(addDays(examD(), 1))}</p>` : ''}`, ew ? ' hot' : '')}
       ${item('total', '累計の勉強時間', railIc('total'), `${pct(cumA, total)}%`, `<div class="stat"><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s since">計画全体の<b>${pct(cumA, total)}%</b></div></div>`)}
