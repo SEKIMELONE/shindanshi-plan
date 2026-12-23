@@ -115,10 +115,9 @@
 [data-design="pop"] .navbtn { color: var(--ink); font-weight: 900; }
 [data-design="pop"] .stat + .stat { border-left: 2px dashed var(--border); }
 [data-design="pop"] .stat .v, [data-design="pop"] .kpis .v { font-weight: 900; }
-[data-design="pop"] .hours-row { border-top: 2px dashed var(--border); }
 
 /* ---------- カレンダー ---------- */
-[data-design="pop"] .calnav .mid b, [data-design="pop"] .dayhead .mid b, [data-design="pop"] .weekhead .mid b { font-weight: 900; }
+[data-design="pop"] .dayhead .mid b, [data-design="pop"] .weekhead .mid b { font-weight: 900; }
 [data-design="pop"] .cal { --line: color-mix(in srgb, var(--ink) 11%, transparent); border: 2px solid var(--ink); box-shadow: var(--pop); }
 [data-design="pop"] .cal-head, [data-design="pop"] .cal-allday { border-bottom: 2px solid var(--ink); }
 [data-design="pop"] .cal-weekbar { border-bottom: 1.5px solid var(--line); }

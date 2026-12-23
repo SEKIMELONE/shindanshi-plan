@@ -288,7 +288,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v129';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v130';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -843,7 +843,6 @@
     const left = diff(t, examD());
     const examTxt = left > 0 ? `<span class="num">${left}</span><small>日</small>` : left === 0 ? '今日' : '終了';
     const examSub = left > 0 ? `あと約${Math.round(left / 7)}週` : `${md(examD())}・${md(addDays(examD(), 1))}`;
-    const tgt = target(w), act = actual(w);
     const cumA = sumTo(actual, cur), cumT = sumTo(target, cur);
 
     let banners = (w === cur ? powerHtml(t, 'banner') : '') + goalHtml('banner');
@@ -897,19 +896,11 @@
       .map(([name, r]) => `<li><span class="dot" style="background:${color(name)}"></span><div><div class="nm">${esc(name)}</div><div class="tx">${esc(r)}</div></div></li>`).join('');
 
     return `
-      <div class="calnav">
-        <button class="navbtn" data-action="calweek" data-v="-1" ${w <= 1 ? 'disabled' : ''} aria-label="前の週">‹</button>
-        <div class="mid"><b>${md(days[0])}〜${md(days[6])}</b><span class="sub">第${w}週 · ${esc(W(w).phase)} · ${esc(pattern(w))}</span></div>
-        <button class="navbtn" data-action="calweek" data-v="1" ${w >= N ? 'disabled' : ''} aria-label="次の週">›</button>
-      </div>
-      ${w !== cur ? '<button class="btn ghost small back-today" data-action="calweek" data-v="0">今週に戻る</button>' : ''}
-      <div class="card">
-        <div class="stats">
+      <div class="card top-card">
+        <div class="stats two">
           <div class="stat"><div class="k">試験まで</div><div class="v">${examTxt}</div><div class="s">${examSub}</div></div>
-          <div class="stat"><div class="k">この週の勉強</div><div class="v num">${fmtH(act)}<small>/${fmtH(tgt)}h</small></div><div class="s">目標の ${pct(act, tgt)}%</div></div>
           <div class="stat"><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(cumT)}h</small></div><div class="s">今週まで</div></div>
         </div>
-        <div class="hours-row"><div class="bar${act >= tgt && tgt > 0 ? ' good' : ''}"><i style="width:${pct(act, tgt)}%"></i></div></div>
       </div>
       ${banners}
       <div class="wk-area">
@@ -918,7 +909,7 @@
         <div class="cal-sticky">
           <div class="cal-weekbar">
             <button class="navbtn" data-action="calweek" data-v="-1" ${w <= 1 ? 'disabled' : ''} aria-label="前の週">‹</button>
-            <span class="num">${md(days[0])}〜${md(days[6])}<small>　第${w}週</small></span>
+            <span class="num">${md(days[0])}〜${md(days[6])}<small>　第${w}週</small>${w !== cur ? '<button class="wk-now" data-action="calweek" data-v="0">今週に戻る</button>' : ''}</span>
             <button class="navbtn" data-action="calweek" data-v="1" ${w >= N ? 'disabled' : ''} aria-label="次の週">›</button>
           </div>
           <div class="cal-row cal-head"><div class="gutter"></div>${head}</div>
