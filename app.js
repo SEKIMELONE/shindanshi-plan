@@ -396,7 +396,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v146';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v147';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1148,13 +1148,8 @@
     const lay0 = timed.concat(extD.filter(x => x.a != null));
     const lay = hideOthers ? lay0.filter(x => x.a < focus.b && x.b > focus.a) : lay0;
     layoutLanes(lay);
-    // 隠している時間帯に斜線だけ出す（文字の印と出すボタンは置かない）
-    let veil = '';
-    if (hideOthers) {
-      const y = m => Math.max(0, (m - MIN_H * 60) / 60 * DAY_HPX);
-      if (lay0.some(x => x.b <= focus.a)) veil += `<div class="focus-veil before" style="top:0;height:${y(focus.a).toFixed(1)}px"></div>`;
-      if (lay0.some(x => x.a >= focus.b)) veil += `<div class="focus-veil after" style="top:${y(focus.b).toFixed(1)}px;bottom:0"></div>`;
-    }
+    // 隠している間は、列の全体に斜線を1枚かぶせる。いまのコマだけ斜線の上に浮かせ、重なる予定は斜線の下に置く。時刻の横線と今の線は消す
+    const veil = hideOthers ? '<div class="focus-veil"></div>' : '';
     const hours = [];
     for (let h = MIN_H + 1; h < MAX_H; h++) hours.push(`<span class="hl num" style="top:${(h - MIN_H) * DAY_HPX}px">${h}:00</span>`);
     const blocks = lay.map(x => {
@@ -1245,7 +1240,7 @@
         </div>
         <div class="dayview">
           <div class="day-main">
-            <div class="cal-row1 cal-body" style="height:${(MAX_H - MIN_H) * DAY_HPX}px"><div class="gutter">${hours.join('')}</div><div class="col${isT ? ' today' : ''}" data-col="0">${veil}${blocks}${line}${draftTm}</div></div>
+            <div class="cal-row1 cal-body" style="height:${(MAX_H - MIN_H) * DAY_HPX}px"><div class="gutter">${hours.join('')}</div><div class="col${isT ? ' today' : ''}${hideOthers ? ' focusing' : ''}" data-col="0">${veil}${blocks}${line}${draftTm}</div></div>
           </div>
           <aside class="day-side" aria-label="この日のまとめ">${side}</aside>
         </div>

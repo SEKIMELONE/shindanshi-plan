@@ -715,10 +715,11 @@ body.on-week main::before { display: none; }
 .goal-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 .card.side.goal .goal-list b { font-size: 13px; }
 
-.focus-veil { position: absolute; left: 0; right: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; border: 0; padding: 8px 0; margin: 0; pointer-events: none;
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 16%, transparent) 0 6px, transparent 6px 14px); }
-.focus-veil.before { justify-content: flex-end; border-bottom: 1px dashed var(--muted); }
-.focus-veil.after { justify-content: flex-start; border-top: 1px dashed var(--muted); }
+.focus-veil { position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 18%, transparent) 0 6px, transparent 6px 14px); }
+.col.focusing { background-image: none; isolation: isolate; }
+.col.focusing .nowline { background: none; z-index: 5; }
+.cal.day .col.focusing .ev.study.is-now { z-index: 6; box-shadow: 0 0 0 4px var(--bg), 0 16px 30px 2px rgba(20, 18, 50, .38), 0 5px 10px rgba(20, 18, 50, .24); }
 
 /* 睡眠と休養：低電力の日・休養の日の印（日付の横）、休みのコマ、その日の過ごし方の札 */
 .lv { display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-size: 10.5px; font-weight: 800; line-height: 1; padding: 3px 6px; border-radius: 99px; background: var(--now-soft); color: var(--now); white-space: nowrap; }

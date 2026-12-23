@@ -250,8 +250,6 @@
 [data-design="pop"] .stock-btn { border: 2px solid var(--ink); border-radius: var(--radius); background: color-mix(in srgb, var(--sun) 30%, var(--surface)); }
 [data-design="pop"] .stock-btn.empty { background: var(--surface); border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
 [data-design="pop"] .stk-g ul { border: 2px solid var(--ink); border-left: 6px solid var(--c); }
-[data-design="pop"] .focus-veil.before { border-bottom: 2px dashed var(--ink); }
-[data-design="pop"] .focus-veil.after { border-top: 2px dashed var(--ink); }
 [data-design="pop"] .rl-box { border: 2px solid var(--ink); border-radius: var(--radius); box-shadow: var(--pop); }
 [data-design="pop"] .rl-b { color: var(--ink); }
 [data-design="pop"] .rl.open .rl-b { background: color-mix(in srgb, var(--sun) 60%, var(--surface)); }
@@ -286,3 +284,5 @@
 [data-design="pop"] body.on-all .settings-btn { border: 0; box-shadow: none; }
 [data-design="pop"] .gantt .lbl.cat { border-right: 0; }
 @media (hover: hover) { [data-design="pop"] .nav-all:hover:not(:active) { translate: -1px -2px; } }
+[data-design="pop"] .col.focusing .nowline { background: none; }
+[data-design="pop"] .cal.day .col.focusing .ev.study.is-now:not(.done) { border-color: var(--ink); box-shadow: 0 0 0 4px var(--bg), 0 16px 30px 2px rgba(20, 18, 50, .38), 0 5px 10px rgba(20, 18, 50, .24); }
