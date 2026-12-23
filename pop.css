@@ -195,7 +195,6 @@
 [data-design="pop"] .es-switch input:active + .trk { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink); }
 [data-design="pop"] .es-switch input:checked:active + .trk .knob { left: 17px; }
 [data-design="pop"] .es-switch input:focus-visible + .trk { outline: 3px solid var(--sun); }
-[data-design="pop"] .es-warn { color: var(--now); font-weight: 700; }
 [data-design="pop"] .es-sel i, [data-design="pop"] .es-calname i { box-shadow: 0 0 0 1.5px var(--ink); }
 
 /* 右下の＋・お知らせ・読み込み中 */

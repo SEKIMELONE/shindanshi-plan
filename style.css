@@ -509,8 +509,6 @@ body:has(.ev.resizing), body:has(.ev.resizing) * { cursor: ns-resize !important;
 .es-durs .es-chip.on { --c: var(--accent); color: var(--accent); }
 .es-chip.more { color: var(--muted); }
 .es-chip:focus-visible, .es-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.es-warn { color: var(--now); font-size: 13px; line-height: 1.5; align-items: flex-start; padding: 6px 0; min-height: 0; }
-.es-warn .es-ic { width: 20px; height: 20px; }
 .es-sel { position: relative; display: inline-flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .es-sel i, .es-calname i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); flex: none; }
 .es-sel select { border: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; font-weight: 600; padding: 8px 0; flex: 1; min-width: 0; appearance: auto; }
@@ -649,8 +647,6 @@ body.on-week main::before { display: none; }
 .rl.open .rl-b { background: var(--accent-soft); }
 .rl-tip { display: none; position: absolute; left: 16px; right: 16px; top: 100%; z-index: 1; cursor: default; }
 .rl:not(.pin) .rl-tip { pointer-events: none; }
-.rl-hint { margin: 10px 0 0; font-size: 11.5px; font-weight: 600; color: var(--muted); }
-.rl.pin .rl-hint { display: none; }
 .rl.open .rl-tip { display: block; transform: translateY(calc(var(--up, 0px) * -1)); }
 .rl-box { padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); font-size: 13.5px; max-height: calc(100vh - 90px); overflow: auto; }
 .rl-t { display: block; font-size: 13.5px; }
@@ -685,7 +681,6 @@ body.on-week main::before { display: none; }
 .goal-list li { padding-left: 10px; border-left: 4px solid var(--c, var(--border)); }
 .goal-list b { display: block; font-size: 13.5px; color: var(--text); }
 .goal-list small { display: block; font-size: 12px; color: var(--muted); }
-.goal-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 
 .focus-veil { position: absolute; inset: 0; z-index: 4; pointer-events: none;
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 18%, transparent) 0 6px, transparent 6px 14px); }
@@ -903,7 +898,6 @@ body.on-all .settings-btn { top: calc(env(safe-area-inset-top) + 14px); right: 1
 .g-leg i { width: 11px; height: 11px; border-radius: 4px; }
 .g-leg i.now { background: var(--today-col); box-shadow: inset 0 0 0 1px var(--border); }
 .g-leg i.exam { box-shadow: inset 0 0 0 2px var(--now); }
-.g-leg .aside { color: var(--faint); }
 
 .gantt-wrap { flex: 1; min-height: 0; overflow: auto; }
 .gantt { --cw: 18px; --kw: 62px; --lw: 100px; --rh: 24px; display: grid; grid-template-columns: var(--kw) var(--lw) repeat(45, minmax(var(--cw), 1fr)); grid-template-rows: 18px 18px; grid-auto-rows: minmax(var(--rh), 1fr); font-size: 11px; width: max-content; min-width: 100%; min-height: 100%; }
@@ -995,7 +989,7 @@ dialog[open]:not(.evsheet)::backdrop { animation: fin-in .2s ease-out; }
 .now-card { background: color-mix(in srgb, var(--c, var(--surface-2)) 12%, var(--surface)); }
 .d-goal .goal-list { display: grid; gap: 7px 12px; }
 .d-goal .goal-list b { font-size: 12.5px; line-height: 1.4; }
-.d-goal .goal-list small, .d-goal .goal-note { font-size: 11.5px; }
+.d-goal .goal-list small { font-size: 11.5px; }
 .day-side .motto { background: var(--surface); }
 @media (min-width: 640px) {
   .dayview { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; }
@@ -1097,15 +1091,13 @@ details.set-card .steps { margin: 0 0 12px; font-size: 13px; color: var(--muted)
 .es-stk-body { padding-bottom: 8px; }
 .es-stk-w { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
 .es-stk-w b { font-size: 17px; }
-.es-stk-w span { font-size: 12px; color: var(--muted); }
 .es-stk { list-style: none; margin: 6px 0 0; padding: 0; }
 .es-stk li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
 .es-stk li:first-child { border-top: 0; }
 .es-stk i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; }
 .es-stk b { font-size: 14.5px; }
 .es-stk small { margin-left: auto; font-size: 12.5px; color: var(--muted); }
-.es-stk-all { align-self: flex-start; margin-top: 4px; padding: 6px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-:is(.es-stk-go, .es-stk-all):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.es-stk-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* 週のメモ：週の切り替えの間に出し、押すとその場で書き直せる */
 .wk-mid { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; }

@@ -408,7 +408,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v155';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v156';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -614,7 +614,7 @@
   function stockNg(d) {
     const t = today(), k = diff(t, d);
     if (k < 0) return '過ぎた日には入れられません';
-    if (!weekDaysOf(t).some(x => ymd(x) === ymd(d))) return '貯めたコマを入れられるのは、今週の日だけです';
+    if (!weekDaysOf(t).some(x => ymd(x) === ymd(d))) return '入れられるのは今週だけです';
     return isRest(d) ? '休養の日には入れられません' : '';
   }
   // 科目ごとにまとめる。低電力の日は、入れてよい科目を先に並べる
@@ -630,9 +630,8 @@
     const srp = day ? restPlan(day) : null, slv = srp && srp.lv;
     const blocked = nm => slv === 'ultra' || (slv === 'low' && (srp.done >= srp.cap || nm === FIN_SUBJ || (nm === ECO_SUBJ && !srp.eco) || nm === OTHER));
     if (slv === 'low') groups.sort((a, b) => blocked(a.name) - blocked(b.name) || (a.name === ECO_SUBJ) - (b.name === ECO_SUBJ) || SUBJ.indexOf(a.name) - SUBJ.indexOf(b.name));
-    const low = slv === 'low' || slv === 'ultra', k = day ? diff(today(), day) : 0;
-    const msg = !low ? '' : `<p class="lv-note ${slv}">${lvIcon(slv)}<span>${k === 0 ? '今日' : k === 1 ? '明日' : md(day)}は${LEVEL[slv][1]}。${slv === 'ultra' ? '診断士のコマは入れない'
-      : srp.done >= srp.cap ? '今日の分は終わっているので、足さない' : srp.need ? `あと${srp.need}コマ入れる。${READ_ONLY}` : 'やるコマはもう足りているので、足さなくてよい'}</span></p>`;
+    const low = slv === 'low' || slv === 'ultra';
+    const msg = !low ? '' : `<p class="lv-note ${slv}">${lvIcon(slv)}<span>${LEVEL[slv][1]}${slv === 'ultra' ? '' : srp.done >= srp.cap ? '・今日の分は終わり' : srp.need ? `・あと${srp.need}コマ` : '・足さなくてよい'}</span></p>`;
     const tag = nm => (low && blocked(nm) ? `<em class="lv ${slv}">休み</em>` : slv === 'low' && nm === ECO_SUBJ ? '<em class="lv one">1コマまで</em>' : '');
     return { list, groups, msg, tag };
   }
@@ -651,7 +650,7 @@
     const wk = weekOf(shown[0]);
     const dayHead = `入れる日<small class="faint">（第${wk}週 ${md(shown[0])}〜${md(shown[6])}）</small>`;
     const dayField = ok.length ? `<div class="field"><span>${dayHead}</span><div class="chips stk-days" role="group" aria-label="入れる日">${chips}</div></div>${lvMsg}`
-      : `<p class="lv-note rest"><span>今週はもう入れられる日がありません${isRest(t) ? '（今日は休養の日）' : ''}。月曜になると、来週の日を選べます</span></p>`;
+      : `<p class="lv-note rest"><span>今週は入れられる日がありません</span></p>`;
     ui.stockOpen ||= new Set();
     const rows = groups.map(g => `<details class="stk-g" style="--c:${color(g.name)}" data-g="${esc(g.name)}"${ui.stockOpen.has(g.name) ? ' open' : ''}>
         <summary><span class="dot" style="background:${color(g.name)}"></span>${esc(g.name)}${tag(g.name)}<small class="num">${g.items.length}コマ・${fmtH(g.items.reduce((a, x) => a + x.hours, 0))}h</small></summary>
@@ -661,10 +660,9 @@
             <button class="btn ghost small stk-x" type="button" data-dlg="drop:${esc(mk)}" aria-label="${mdw(x.date)}の${esc(evName(x))}を消す">✕</button></li>`; }).join('')}</ul>
         <div class="btns stk-gx"><button class="btn ghost small" type="button" data-dlg="dropg:${esc(g.name)}">${esc(g.name)}の${g.items.length}コマをまとめて消す</button></div></details>`).join('');
     const html = `<h2 class="sticky-head">貯めたコマ<small class="num">${list.length}コマ・${fmtH(sum)}h</small><button class="btn ghost small" data-dlg="cancel" type="button" aria-label="閉じる">✕</button></h2>
-      <p class="small muted">その週に終わらなかったコマは、日曜の夜（月曜0時）に自動でここへ入ります。今週の中からやる日を選んで「入れる」を押すと、その日の「終日」の段に入ります（あとは好きな時間へドラッグ）。</p>
       ${list.length ? `${dayField}${rows}
         <div class="btns stk-all"><button class="btn ghost small" type="button" data-dlg="dropall:">全部消して、空にする</button></div>`
-        : '<div class="empty-note">いまは空です。終わらなかったコマは、週が終わるとここに入ります。</div>'}`;
+        : '<div class="empty-note">空です</div>'}`;
     const handler = act => {
       $form.querySelectorAll('details.stk-g').forEach(d => { if (d.open) ui.stockOpen.add(d.dataset.g); else ui.stockOpen.delete(d.dataset.g); });
       const i = act.indexOf(':'), op = act.slice(0, i), v = act.slice(i + 1);
@@ -874,18 +872,18 @@
       main = `<div class="slp-big">勉強は<b class="num">0</b>コマ</div>${notes(['財務の1問もなし', 'バイトや人との予定も入れない', n === 0 && '今日のうちに次の休養の日（2〜3週後）を決めて、カレンダーに「休養の日」と入れる'])}`;
     } else if (lv === 'ultra') {
       main = n < 0 ? '' : `<div class="slp-big">診断士は<b class="num">0</b>コマ</div>
-        ${pl.off.length ? `<dl class="slp-do">${row('no', '休み', subjChips(pl.off))}</dl>` : ''}${notes(['休みのコマは動かさなくてよい。週が終わると「貯めたコマ」に入る', nap && '昼も一人で休む'])}`;
+        ${pl.off.length ? `<dl class="slp-do">${row('no', '休み', subjChips(pl.off))}</dl>` : ''}${notes([nap && '昼も一人で休む'])}`;
     } else if (lv === 'low') {
       const left = Math.max(0, pl.cap - pl.done);
       const pips = !pl.cap ? '' : `<span class="pips" role="img" aria-label="${pl.cap}コマのうち${pl.done}コマ終わり">${Array.from({ length: Math.max(pl.cap, pl.done) }, (_, i) => `<i${i < pl.done ? ' class="on"' : ''}></i>`).join('')}</span>`;
       if (n < 0) main = pl.cap ? `<div class="slp-big sm"><b class="num">${pl.done}</b>コマやった<small>（上限 ${pl.cap}コマ）</small></div>` : '';
       else if (!pl.cap) main = `<div class="slp-big sm">今日は診断士のコマなし</div>${notes([nap])}`;
-      else if (!left) main = `<div class="slp-big ok">今日の分は終わり${pips}</div>${notes(['あとは休む。残りは動かさなくてよい', nap])}`;
+      else if (!left) main = `<div class="slp-big ok">今日の分は終わり${pips}</div>${notes(['あとは休む', nap])}`;
       else {
         const eco = pl.picks.some(x => hasSubj(x, ECO_SUBJ));
         main = `<div class="slp-big">あと<b class="num">${left}</b>コマ${pips}</div>
-          <dl class="slp-do">${row('go', 'やる', subjChips(pl.picks) + (pl.need ? btn('stock', `貯めたコマから${pl.need}つ`) : ''), `${READ_ONLY}。問題や△×の解き直しはしない${eco ? '。経済は新しい範囲だけ' : ''}${pl.need ? '。貯めたコマは企業経営理論などから' : ''}`)}${row('no', '休み', subjChips(pl.off))}</dl>
-          ${notes(['休みのコマは動かさなくてよい。週が終わると「貯めたコマ」に入る', nap])}`;
+          <dl class="slp-do">${row('go', 'やる', subjChips(pl.picks) + (pl.need ? btn('stock', `貯めたコマから${pl.need}つ`) : ''), READ_ONLY + (eco ? '。経済は新しい範囲だけ' : ''))}${row('no', '休み', subjChips(pl.off))}</dl>
+          ${notes([nap])}`;
       }
     }
     const head = lv ? LEVEL[lv][1] : none ? (n === 0 ? '昨日の睡眠' : '睡眠の記録なし') : 'ふつうの日';
@@ -917,7 +915,6 @@
       { s: '財務・会計', t: 'デリバティブ・リスク管理で1周目を終える', a: '', b: '' },
       { s: OTHER, t: '運営管理の問題集を買う', a: '', b: '' },
     ],
-    note: '遅れたら、12/21の週の「1周目の△と×」は1月に回してよい（上の新しい範囲を先に）',
   };
   function goalHtml() {
     const t = ymd(today()), g = TEMP_GOAL;
@@ -925,7 +922,7 @@
     const late = t >= g.split;
     const li = g.items.map(x => { const now = late ? x.b : x.a;
       return `<li style="--c:${color(x.s)}"><b>${x.s === OTHER ? '' : `${esc(x.s)}：`}${esc(x.t)}</b>${now ? `<small>今週：${esc(now)}</small>` : ''}</li>`; }).join('');
-    const body = `<ul class="goal-list">${li}</ul><p class="goal-note">${esc(g.note)}</p>`;
+    const body = `<ul class="goal-list">${li}</ul>`;
     return `<b class="rl-t">${esc(g.title)}</b>${body}`;
   }
 
@@ -948,7 +945,7 @@
     const exam = left > 0 ? `<span class="num">${left}</span><small>日</small>` : left === 0 ? '今日' : '終了';
     const item = (k, name, ic, label, body, cls = '') => (!body ? '' : `<div class="rl${cls}${ui.tip && ui.tip.k === k ? ` open${ui.tip.pin ? ' pin' : ''}` : ''}" data-tip="${k}">
         <button class="rl-b" type="button" data-action="tip" aria-label="${name}" aria-expanded="${!!(ui.tip && ui.tip.k === k)}">${ic}<span class="num">${label}</span></button>
-        <div class="rl-tip" role="group" aria-label="${name}"><div class="rl-box">${body}${/data-action/.test(body) ? '<p class="rl-hint">アイコンを押すと、出したまま操作できます</p>' : ''}</div></div></div>`);
+        <div class="rl-tip" role="group" aria-label="${name}"><div class="rl-box">${body}</div></div></div>`);
     return `<div class="rail">
       ${item('slp', ask ? '今日の睡眠（まだ入れていない）' : `${isT ? '今日' : mdw(sd)}の過ごし方`, lv ? lvIcon(lv) : railIc('moon'), lv ? { low: '低電力', ultra: '超低電力', rest: '休養' }[lv] : r.h ? sleepOf(r.h)[2] : '睡眠', `<div class="slp ${lv || ''}">${powerHtml(sd, 'tip')}</div>`, `${lv ? ` lv-${lv}` : ''}${ask ? ' ask' : ''}`)}
       ${item('exam', '試験まで', railIc('exam'), left > 0 ? `${left}日` : left === 0 ? '今日' : '終了', `<div class="stat"><div class="k">試験まで</div><div class="v">${exam}</div>
@@ -1060,13 +1057,12 @@
     const when = x.a == null ? (s.day === '毎日' ? '毎日' : x.flex ? '時間未定（25分）' : esc(s.time)) : `${hm(x.a)}〜${hm(x.b)}`;
     const orig = u.flex ? `${mdw(x.date)}（時間未定）` : `${mdw(x.date)} ${s.day === '毎日' ? '' : esc(s.period)}${u.a0 == null ? '' : `（${hm(u.a0)}〜${hm(u.a0 + u.dur)}）`}`;
     const rp = study ? restPlan(x.shown) : null, rid = `${x.key}|${x.uid}`;
-    const lvNote = rp && rp.skip.has(rid) ? `<p class="lv-note ${rp.lv}">${lvIcon(rp.lv)}<span>${LEVEL[rp.lv][1]}なので、このコマは休み</span></p>`
-      : rp && rp.read.has(rid) ? `<p class="lv-note low">${lvIcon('low')}<span>低電力の日にやるコマ</span></p>` : '';
+    const lvNote = rp && rp.skip.has(rid) ? `<p class="lv-note ${rp.lv}">${lvIcon(rp.lv)}<span>${LEVEL[rp.lv][1]}・休み</span></p>` : '';
     openDlg(`<h2>${esc(title)}</h2>
       <p class="small muted">${mdw(x.shown)} · ${when}${x.done ? ' · <span class="pill good">✓ 完了</span>' : ''}</p>
-      ${x.moved ? `<p class="small faint">${x.carry ? '貯めたコマから入れたもの' : '移動済み'}。元は ${orig}</p>` : ''}
+      ${x.moved && !x.carry ? `<p class="small faint">元は ${orig}</p>` : ''}
       ${lvNote}
-      ${x.p.type === 'lecture' ? '<p class="muted">講義（参考として表示）</p>' : x.flex && x.a == null ? '<p class="small faint">空いている時間にドラッグして置いてください</p>' : ''}
+      ${x.p.type === 'lecture' ? '<p class="muted">講義</p>' : ''}
       ${rng.length ? `<div class="field"><span>この週の範囲</span>${rng.map(([j, r]) => `<div class="rg"><span class="dot" style="background:${color(SUBJ[j])}"></span><span>${rng.length > 1 ? `<b>${esc(SUBJ[j])}</b>　` : ''}${esc(r)}</span></div>`).join('')}</div>` : ''}
       <div class="dlg-actions">
         ${x.moved && !x.carry ? '<button class="btn ghost" data-dlg="unmove" type="button">元の時間に戻す</button>' : ''}
@@ -1630,8 +1626,8 @@
         <label class="field"><span>開始</span><input name="xs" type="time" step="300" value="${hhmm(sMin)}" ${canEdit ? '' : 'disabled'}></label>
         <label class="field"><span>終了</span><input name="xe" type="time" step="300" value="${hhmm(Math.min(24 * 60 - 1, sMin + len))}" ${canEdit ? '' : 'disabled'}></label></div>`}
       ${canEdit ? pickFor(e.cid, e) : ''}
-      ${e.rec ? '<p class="small faint">くり返しの予定です。変更・削除はこの回だけに反映されます。</p>' : ''}
-      ${canEdit ? '<p class="small faint">カレンダー上でドラッグしても動かせます。</p>' : '<p class="small warn">編集するには Apps Script を最新にしてください。</p>'}
+      ${e.rec ? '<p class="small faint">変更・削除は、この回だけ</p>' : ''}
+      ${canEdit ? '' : '<p class="small warn">編集するには Apps Script を最新にしてください。</p>'}
       <div class="dlg-actions">${canEdit ? '<button class="btn ghost danger" data-dlg="xdel" type="button">削除</button>' : ''}<span class="spacer"></span>
         <button class="btn" data-dlg="cancel" type="button">閉じる</button>${canEdit ? '<button class="btn primary" type="submit">保存</button>' : ''}</div>`, act => {
       if (act === 'xdel') {
@@ -1783,7 +1779,6 @@
     pin: '<path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 1 0-13 0c0 5.4 6.5 11 6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
     note: '<path d="M5 6.5h14M5 11.5h14M5 16.5h9"/>',
     repeat: '<path d="M17 3.5l3 3-3 3"/><path d="M4 11.5v-1a4 4 0 0 1 4-4h12"/><path d="M7 20.5l-3-3 3-3"/><path d="M20 12.5v1a4 4 0 0 1-4 4H4"/>',
-    warn: '<path d="M12 4 2.8 19.5h18.4L12 4Z"/><path d="M12 10v4.2M12 17.2v.1"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     days: '<rect x="3.5" y="7" width="13.5" height="13.5" rx="2.5"/><path d="M7.5 3.5H18A2.5 2.5 0 0 1 20.5 6v10.5M10.2 10.8v6M7.2 13.8h6"/>',
   };
@@ -1852,22 +1847,6 @@
     return l ? l.id : (ls.find(x => t.includes(x.name)) || {}).id || '';
   }
 
-  // その時間に重なっている予定・勉強のコマ
-  function overlaps(d) {
-    if (d.allDay) return [];
-    const day = parse(d.day), s0 = atMin(day, d.a), e0 = atMin(day, d.b), out = [];
-    const c = extCache[ymd(monday(day))];
-    ((c && c.events) || []).forEach((e, n) => {
-      if (e.allDay || e._gone || (d.mode === 'edit' && d.key === ymd(monday(day)) && d.n === n)) return;
-      if (e.start < e0 && e.end > s0) out.push(`「${e.title}」（${msHm(e.start)}〜${msHm(e.end)}）`);
-    });
-    const days = weekDaysOf(day), col = diff(days[0], day);
-    weekEvents(days).forEach(x => {
-      if (x.col !== col || x.a == null || x.p.type !== 'study' || x.done) return;
-      if (x.a < d.b && x.b > d.a) out.push(`勉強のコマ「${evName(x)}」（${hmLabel(x.a, x.b)}）`);
-    });
-    return out;
-  }
 
   function colorRow(d) {
     const ls = labelsOf(d.cid);
@@ -1908,10 +1887,6 @@
   const shortCal = n => String(n || '').replace(/^[^@]+@(.+)$/, (m, h) => `${h}（${m.split('@')[0]}）`);
   const saveLabel = d => (d.more.length ? (d.mode === 'edit' ? `保存（ほか${d.more.length}日にも）` : `${d.more.length + 1}日分を保存`) : '保存');
 
-  const warnHtml = d => {
-    const w = overlaps(d);
-    return w.length ? `<div class="es-row es-warn">${icon('warn')}<span>${esc(w.slice(0, 2).join('、'))}${w.length > 2 ? ` ほか${w.length - 2}件` : ''}と重なっています</span></div>` : '';
-  };
   // 名前の欄より下（書いている途中でも、ここだけ描き直せる）
   function restHtml() {
     const d = ui.draft, cals = (S.settings.gcal.read || []).filter(c => !/祝日|holiday/i.test(c.name));
@@ -1933,9 +1908,8 @@
           </div>
           <div class="es-col"><div class="es-col-in">
             <div class="es-row es-durs"><div class="es-chips">${DUR_CHIPS.map(([m, t]) => `<button type="button" class="es-chip${len === m ? ' on' : ''}" data-es="dur" data-v="${m}">${t}</button>`).join('')}</div></div>
-            <div class="es-wn">${warnHtml(d)}</div>
           </div></div>
-          ${edit && d.rec ? '<p class="es-note">くり返しの予定です。変更・削除はこの回だけに反映されます。</p>' : ''}
+          ${edit && d.rec ? '<p class="es-note">変更・削除は、この回だけ</p>' : ''}
         </div>
         ${op.rep ? `<div class="es-sec es-box"><div class="es-bh">${icon('repeat')}<b>くり返し</b>${xBtn('rep', 'くり返しをやめる')}</div>
           <div class="es-chips">${repeatOpts(day).map(([v, t]) => `<button type="button" class="es-chip${d.repeat === v ? ' on' : ''}" data-es="freq" data-v="${v}">${t}</button>`).join('')}</div>
@@ -1959,12 +1933,10 @@
   const stkCount = () => stockList().length;
   function stkHtml(d) {
     const day = parse(d.day), ng = stockNg(day), { groups, msg, tag } = stockGroups(ng ? null : day);
-    return `<p class="es-stk-w num"><b>${mdw(day)} ${d.allDay ? '終日' : `${hm(d.a)}〜`}</b>${ng || !groups.length ? '' : `<span>${d.allDay ? '時間はあとで決める' : 'ここから順に入る'}</span>`}</p>
+    return `<p class="es-stk-w num"><b>${mdw(day)} ${d.allDay ? '終日' : `${hm(d.a)}〜`}</b></p>
       ${ng ? `<p class="es-note">${ng}</p>` : msg}
-      <div class="es-wn">${ng ? '' : warnHtml(d)}</div>
       ${groups.length ? `<ul class="es-stk">${groups.map(g => `<li><i style="--c:${color(g.name)}"></i><b>${esc(g.name)}</b>${tag(g.name)}<small class="num">${g.items.length}コマ</small>
-        <button type="button" class="btn small primary" data-es="stkput" data-v="${esc(g.name)}" aria-label="${esc(g.name)}を入れる"${ng ? ' disabled' : ''}>入れる</button></li>`).join('')}</ul>
-      <button type="button" class="es-stk-all" data-es="stklist">一覧を見る・いらないコマを消す</button>` : '<p class="es-note">貯めたコマは、いまは空です</p>'}`;
+        <button type="button" class="btn small primary" data-es="stkput" data-v="${esc(g.name)}" aria-label="${esc(g.name)}を入れる"${ng ? ' disabled' : ''}>入れる</button></li>`).join('')}</ul>` : '<p class="es-note">空です</p>'}`;
   }
   function sheetHtml() {
     const d = ui.draft, edit = d.mode === 'edit';
@@ -2078,8 +2050,6 @@
     d.read = d.undo = null; $sheet.querySelector('.es-read').innerHTML = '';   // 手で直したら「〜にしました」は消す
     if (left) left.value = hhmm(left.dataset.es === 'start' ? d.a : d.b);
     updateDraft();
-    const w = $sheet.querySelector('.es-wn');
-    if (w) w.innerHTML = warnHtml(d);
     placeSheet(); revealDraft();
   }
   // 吹き出しの時刻の欄と長さのボタンを、下書きに合わせる（引っぱっている間もその場で変わる）
@@ -2332,7 +2302,6 @@
     if (k === 'save') { saveSheet(); return; }
     if (k === 'stk') { commitTitle(); d.stk = d.b - d.a; [d.a, d.b] = clampDay(d.a, d.a + POMO); drawSheet(); updateDraft(); return; }
     if (k === 'stkback') { [d.a, d.b] = clampDay(d.a, d.a + d.stk); d.stk = 0; drawSheet(); updateDraft(); return; }
-    if (k === 'stklist') { if (closeSheet()) openStock(); return; }
     if (k === 'stkput') { putStock(d, b.dataset.v); return; }
     if (k === 'delete') {
       const e = ((extCache[d.key] || {}).events || [])[d.n];
@@ -3010,7 +2979,7 @@
         first = '';
       });
     });
-    return `<div class="t-h"><h2>科目別ガントチャート</h2><div class="g-leg"><span><i class="now"></i>今週</span>${ew >= 1 && ew <= N ? `<span><i class="exam"></i>設定の試験日（第${ew}週）</span>` : ''}<span class="aside">行をタップで期間を変更</span></div></div>
+    return `<div class="t-h"><h2>科目別ガントチャート</h2><div class="g-leg"><span><i class="now"></i>今週</span>${ew >= 1 && ew <= N ? `<span><i class="exam"></i>設定の試験日（第${ew}週）</span>` : ''}</div></div>
       <div class="gantt-wrap"><div class="gantt">${html}</div></div>`;
   }
 
@@ -3052,7 +3021,7 @@
         <label class="field"><span>開始週</span><input name="s" type="number" inputmode="numeric" min="1" max="${N}" value="${g.start}"></label>
         <label class="field"><span>終了週</span><input name="e" type="number" inputmode="numeric" min="1" max="${N}" value="${g.end}"></label>
       </div>
-      <span class="hint faint small">ガントチャートの表示だけが変わります。${edited ? `<br>元の期間：第${o.start}〜${o.end}週` : ''}</span>${actions(edited)}`, act => {
+      <span class="hint faint small">${edited ? `元の期間：第${o.start}〜${o.end}週` : ''}</span>${actions(edited)}`, act => {
       if (act === 'reset') delete S.ov.gantt[i];
       else {
         const s = parseInt(fval('s'), 10), e = parseInt(fval('e'), 10);
@@ -3108,13 +3077,12 @@
       base: card('見た目', seg('design', 'デザイン', [['pop', 'ポップ'], ['std', 'シンプル']], st.design === 'std' ? 'std' : 'pop')
           + seg('theme', '明るさ', [['auto', '自動'], ['light', 'ライト'], ['dark', 'ダーク']], ['light', 'dark'].includes(st.theme) ? st.theme : 'auto'))
         + card('計画', row('学習開始日', '月曜日にする', `<input name="start" type="date" value="${esc(st.start)}">`)
-          + row('試験日（1日目）', '例年は8月の第1土曜', `<input name="exam" type="date" value="${esc(st.exam)}">`)
-          + row('90分のコマを25分×3に分ける', '間に5分休む。減った分は財務・会計の追加コマになる', swc('pomo', st.pomo !== false)))
+          + row('試験日（1日目）', '', `<input name="exam" type="date" value="${esc(st.exam)}">`)
+          + row('90分のコマを25分×3に分ける', '', swc('pomo', st.pomo !== false)))
         + card('財務1問（15分）', row('平日', '', sel('daily', DAILY_TIMES, dailyAt(false))) + row('土日', '', sel('dailyWE', DAILY_TIMES, dailyAt(true)))),
       cal: card('アプリに出すカレンダー', `<div id="calpick">${(st.gcal.read || []).map(c => calRow(c, true)).join('') || '<p class="set-note">まだ選んでいません</p>'}</div>`
-          + row('時間割の講義を出さない', 'カレンダーに授業があるとき、二重に出さない', swc('ghide', st.gcal.hideLect)), '<button class="btn small" type="button" data-dlg="gcals">一覧を読み込む</button>'),
-      sync: card('', `<div class="set-stat">${gcalOn() ? `<p class="${gerr ? 'warn' : ''}" data-gsync>${esc(syncNoteText())}</p><button class="btn small" type="button" data-dlg="gsync">今すぐ反映</button>` : '<p class="off">まだつながっていません</p>'}</div>
-          <p class="set-note">勉強のコマをGoogleカレンダーの「診断士プラン」に送り、記録もGoogleに保管します。同じつなぎ先を入れた端末どうしで、記録がそろいます。</p>`)
+          + row('時間割の講義を出さない', '', swc('ghide', st.gcal.hideLect)), '<button class="btn small" type="button" data-dlg="gcals">一覧を読み込む</button>'),
+      sync: card('', `<div class="set-stat">${gcalOn() ? `<p class="${gerr ? 'warn' : ''}" data-gsync>${esc(syncNoteText())}</p><button class="btn small" type="button" data-dlg="gsync">今すぐ反映</button>` : '<p class="off">まだつながっていません</p>'}</div>`)
         + `<details class="set-card" ${gcalOn() ? '' : 'open'}><summary>つなぎ先（URLと合言葉）</summary>
           <label class="field"><span>ウェブアプリのURL</span><input name="gurl" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(st.gcal.url)}"></label>
           <label class="field"><span>合言葉</span><input name="gtoken" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.gcal.token)}"></label>
@@ -3127,7 +3095,7 @@
           <li>「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」、実行ユーザー「自分」、アクセス「全員」でデプロイし、<b>URL</b>を控える</li>
           <li>上の「つなぎ先」に URL と合言葉を入れて「接続テスト」→「保存」</li>
         </ol></details>`,
-      data: card('バックアップ', rowBtn('記録を書き出す', gcalOn() ? '記録はこの端末とGoogleにあります' : '記録はこの端末の中だけにあります', 'export', '書き出す')
+      data: card('バックアップ', rowBtn('記録を書き出す', gcalOn() ? '' : '記録はこの端末の中だけにあります', 'export', '書き出す')
           + rowBtn('記録を読み込む', 'いまの記録と入れ替わる', 'import', '読み込む'))
         + (editedN || movesN ? card('元に戻す', (wkMoves.length ? rowBtn(`${md(wkDays[0])}〜${md(wkDays[6])}に動かしたコマ`, `${wkMoves.length}件`, 'reset-week-moves', '戻す') : '')
           + (movesN ? rowBtn('動かしたコマすべて', `${movesN}件`, 'reset-moves', '戻す') : '')
