@@ -154,13 +154,30 @@ main.wide { max-width: 1100px; }
 .cal-weekbar span { font-size: 13px; font-weight: 700; }
 .wk-now { margin-left: 10px; padding: 3px 10px; border: 0; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 11.5px; font-weight: 700; line-height: 1.3; cursor: pointer; }
 .cal-weekbar small { font-size: 11.5px; font-weight: 600; color: var(--muted); }
-button.dh { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; border-radius: 10px; }
-button.dh:active .dn, button.dh:hover .dn { box-shadow: 0 0 0 2px var(--surface-2); }
-.dh { text-align: center; padding: 3px 0 2px; min-width: 0; }
-.dh .dw { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
-.dh .dn { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; font-size: 16px; font-weight: 600; }
-.dh.today .dw { color: var(--accent); }
-.dh.today .dn { background: var(--accent); color: var(--accent-ink); }
+/* 日の見出し：押すとその日が広がる。強調は、上下の線にかからないよう線の内側におさまる面（.dbg）と札（.dp）で付ける */
+button.dh { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.dh { position: relative; display: flex; justify-content: center; align-items: center; gap: 1px; padding: 4px 0; min-width: 0; }
+.dh > :not(.dbg) { position: relative; }
+.dh .dbg { position: absolute; inset: 3px 4px; border-radius: 9px; background: transparent; transition: background .15s; }
+.dh .dp { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 6px; border-radius: 9px; line-height: 1; }
+.dh .dw { font-size: 11px; font-weight: 600; color: var(--muted); }
+.dh .dn { font-size: 16px; font-weight: 700; }
+.dh .dz { display: none; }
+.dh.today .dp { background: var(--accent); }
+.dh.today :is(.dw, .dn) { color: var(--accent-ink); }
+.cal.day .dh.today:not(.sel) .dp { background: none; }
+.cal.day .dh.today:not(.sel) :is(.dw, .dn) { color: var(--accent); }
+.dh.sel .dbg { background: var(--accent); }
+.dh.sel .dp { background: none; }
+.dh.sel :is(.dw, .dn, .dz) { color: var(--accent-ink); }
+.dh.sel .lv { background: var(--surface); }
+button.dh:active .dbg { background: color-mix(in srgb, var(--accent) 24%, var(--surface)); }
+button.dh.sel:active .dbg { background: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+button.dh:focus-visible { outline: none; }
+button.dh:focus-visible .dbg { outline: 2px solid var(--accent); outline-offset: 1px; }
+[data-col] { transition: box-shadow .15s; }
+[data-col].peek { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--accent) 7%, transparent); }
+@media (hover: hover) { button.dh:not(.sel):hover .dbg { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); } }
 .cal-allday { border-bottom: 1px solid var(--border); }
 .cal-allday .gutter { font-size: 10px; color: var(--faint); text-align: right; padding: 7px 5px 0 0; }
 .ad { border-left: 1px solid var(--line); padding: 3px 2px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -614,12 +631,6 @@ body.bar-hidden .selbar { bottom: calc(env(safe-area-inset-bottom) + 14px); }
 .stk-all { justify-content: center; margin-top: 14px; }
 .stk-gx .btn, .stk-all .btn { color: var(--now); }
 
-/* 日を開くボタン（週表示の日付）と、週に戻るボタン（1日表示の選んだ日）：カーソルを合わせると大きくする */
-button.dh .dn { transition: transform .15s ease-out; }
-@media (hover: hover) {
-  button.dh:hover .dn { transform: scale(1.3); }
-}
-
 /* 1日の画面の見出し（日付・今日・曜日の列）は、スクロールしても全部上に残す */
 
 body.on-day .settings-btn { position: fixed; z-index: 7; }
@@ -659,6 +670,10 @@ body.on-week main::before { display: none; }
 .rl.ask .rl-b::after { content: ""; position: absolute; right: 5px; top: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--now); }
 .rl.open .rl-b { background: var(--accent-soft); }
 .rl-tip { display: none; position: absolute; left: 16px; right: 16px; top: 100%; z-index: 1; cursor: default; }
+.rl:not(.pin) .rl-tip { pointer-events: none; }
+.rl-hint { margin: 10px 0 0; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.rl.pin .rl-hint { display: none; }
+.slp-fix { justify-self: start; align-self: flex-start; border: 0; background: none; padding: 6px 2px; font: inherit; font-size: 12px; font-weight: 600; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .rl.open .rl-tip { display: block; transform: translateY(calc(var(--up, 0px) * -1)); }
 .rl-box { padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); font-size: 13.5px; max-height: calc(100vh - 90px); overflow: auto; }
 .rl-t { display: block; font-size: 13.5px; }
@@ -685,8 +700,12 @@ body.on-week main::before { display: none; }
   .wk-area .cal-weekbar { padding-right: 40px; }
   .wk-pin .stock-btn { right: 86px; }
 }
-/* 左はバーの分だけ、右は少しだけあけて、画面の幅いっぱいまでカレンダーを広げる */
-@media (min-width: 640px) { body.on-week main { max-width: 1720px; padding-left: 66px; padding-right: 12px; } }
+/* 左はバーの分だけあけて、右は画面の端までカレンダーを広げる */
+@media (min-width: 640px) {
+  body.on-week main { max-width: none; padding-left: 66px; padding-right: env(safe-area-inset-right); }
+  .cal .col:last-child, .cal .ad:last-child { border-right: 0; }
+  .day-side { padding-right: 10px !important; }
+}
 
 /* 臨時のお知らせ（年末までの最低限） */
 .goal-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
@@ -706,8 +725,7 @@ body.on-week main::before { display: none; }
 .lv.rest { background: var(--good-soft); color: var(--good); }
 .lv.one { background: var(--surface-2); color: var(--muted); }
 .lv-ic { width: 20px; height: 12px; flex: none; }
-.dd { display: flex; justify-content: center; align-items: center; gap: 4px; }
-.dd .lv-ic { width: 17px; height: 10px; }
+.dh .lv-ic { width: 17px; height: 10px; }
 .col.lv-low:not(.today), .col.lv-ultra:not(.today) { background: color-mix(in srgb, var(--now-soft) 38%, transparent); }
 .col.lv-rest:not(.today) { background: color-mix(in srgb, var(--good-soft) 45%, transparent); }
 .col.today.lv-rest { background: color-mix(in srgb, var(--good-soft) 60%, transparent); }
@@ -772,10 +790,12 @@ body.on-week main::before { display: none; }
   .side .slp-form .chip { font-size: 11.5px; padding: 5px 6px; }
   .side .slp-h .chip { padding: 5px 0; white-space: nowrap; letter-spacing: -.03em; }
   /* 日付の横に文字を置く幅がないので、電池（月）の絵だけにする */
-  .dd { gap: 1px; }
-  .dd .lv { font-size: 0; gap: 0; padding: 0; background: none; }
-  .dd .lv-ic { width: 16px; height: 10px; }
-  .dh .dn { width: 26px; height: 26px; }
+  .dh .dbg { inset: 3px 2px; }
+  .dh .dp { padding: 4px 5px; }
+  .dh .lv { font-size: 0; gap: 0; padding: 0; }
+  .dh .lv, .dh.sel .lv { background: none; }
+  .dh.sel .lv { color: var(--accent-ink); }
+  .dh .lv-ic { width: 14px; height: 9px; }
 
   .stock-btn.side span { white-space: nowrap; }
   .stock-btn.side { padding: 10px 8px; gap: 5px; }
@@ -804,10 +824,11 @@ body.on-week main::before { display: none; }
 .cal.day .col .ev.tiny b { font-size: 11px; line-height: 1; }
 @media (min-width: 640px) {
   /* 曜日と日付を1行にして、見出しを低くする */
-  .dh { display: flex; justify-content: center; align-items: center; gap: 5px; padding: 2px 0; }
+  .dh { gap: 5px; padding: 0; height: 34px; }
+  .dh .dp { flex-direction: row; gap: 5px; padding: 0 9px; height: 26px; }
   .dh .dw { font-size: 12px; }
 }
-@media (min-width: 640px) and (max-width: 999px) { .dd .lv { font-size: 10px; padding: 3px 5px; } .dh .lv-ic { display: none; } }
+@media (min-width: 640px) and (max-width: 999px) { .dh .lv { font-size: 10px; padding: 3px 5px; } .dh .lv-ic { display: none; } }
 
 /* 広い画面では、設定の歯車はカードの外にあるので、よけなくてよい */
 @media (min-width: 900px) { main:not(.wide)::before { display: none; } }
@@ -870,8 +891,6 @@ body.on-day main { padding-top: 0; }
 
 /* 1日の画面：見出し・左のバー・設定は週の画面と同じ。右側のまとめは、枠のない1枚に並べる */
 .wk-now.back { background: var(--surface-2); color: var(--text); }
-.cal.day .dh.today:not(.sel) .dn { background: none; color: var(--accent); }
-.dh.sel .dn { background: var(--accent); color: var(--accent-ink); }
 .cal.day .cal-allday .ad { flex-direction: row; flex-wrap: wrap; max-height: 24vh; overflow-y: auto; min-height: 26px; }
 .cal.day .cal-allday .ad .ev { max-width: 100%; }
 .day-side { gap: 0; padding: 0 2px 12px; }
@@ -984,3 +1003,11 @@ dialog[open]:not(.evsheet) { animation: dlg-in .3s cubic-bezier(.25, 1.25, .4, 1
 dialog[open]:not(.evsheet)::backdrop { animation: fin-in .2s ease-out; }
 @keyframes dlg-in { from { opacity: 0; transform: translateY(18px) scale(.96); } }
 @media (prefers-reduced-motion: reduce) { dialog[open]:not(.evsheet), dialog[open]:not(.evsheet)::backdrop { animation: none; } }
+/* 広い画面：乗せた日に「広げる」、開いている日に「たたむ」の印を右端に出す */
+@media (min-width: 1000px) {
+  .dh > .dz { display: block; position: absolute; right: 12px; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(.5); color: var(--accent); transition: opacity .15s, transform .25s cubic-bezier(.34, 1.56, .64, 1); }
+  .dh:has(.lv) { padding-right: 18px; }
+  .dh:has(.lv) .dz { right: 9px; }
+  .dh.sel .dz, button.dh:is(:hover, :focus-visible) .dz { opacity: 1; transform: none; }
+}
+@media (max-width: 1199px) { .dh:has(.lv) { padding-right: 0; } .dh:has(.lv) .dz { display: none !important; } }

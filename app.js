@@ -206,7 +206,7 @@
     const a = seen, b = seen = view();
     if (!a) return;   // 開いた直後は、すぐ見せる
     if (a.tab !== b.tab) mo = { type: b.tab === 'cal' ? 'cal' : 'chart' };
-    else if (b.tab === 'cal' && a.day !== b.day) mo = !a.day ? { type: 'open' } : !b.day ? { type: 'close', col: (parse(a.day).getDay() + 6) % 7 } : { type: 'slide', v: a.day < b.day ? 1 : -1 };
+    else if (b.tab === 'cal' && a.day !== b.day) mo = !a.day ? { type: 'open' } : !b.day ? { type: 'close', col: (parse(a.day).getDay() + 6) % 7 } : { type: 'slide', v: a.day < b.day ? 1 : -1, from: weekOf(parse(a.day)) === weekOf(parse(b.day)) ? (parse(a.day).getDay() + 6) % 7 : null };
     else if (b.tab === 'cal' && !b.day && a.off !== b.off) mo = { type: 'slide', v: a.off < b.off ? 1 : -1 };
     else if (!mo || performance.now() - mo.at > MOTION_MS) return;
     if (still()) { mo = null; return; }
@@ -227,13 +227,22 @@
     if (mo.type === 'chart') return chartMotion(go, all, past);
     // カレンダー：線はそのまま、中の予定だけを列ごとに少しずらして動かす
     const v = mo.v || 0, c0 = mo.type === 'close' ? mo.col : v < 0 ? 6 : 0;
-    const from = mo.type === 'slide' ? { opacity: 0, transform: `translateX(${v * 26}px)` } : { opacity: 0, transform: mo.type === 'close' ? 'scale(.92)' : 'translateY(14px)' };
+    const from = mo.type === 'slide' ? { opacity: 0, transform: `translateX(${v * 26}px)` } : mo.type === 'open' ? { opacity: 0 } : { opacity: 0, transform: mo.type === 'close' ? 'scale(.92)' : 'translateY(14px)' };
     for (const col of all('[data-col]')) {
       const wait = Math.abs(+col.dataset.col - c0) * 24;
       for (const e of col.querySelectorAll('.ev')) go(e, from, 300, wait);
     }
     if (v) go($view.querySelector('.cal-weekbar .num'), { opacity: 0, transform: `translateX(${v * 14}px)` }, 260);
     if (mo.type === 'slide' && !b.day || mo.type === 'cal') all('.cal-head .dh').forEach((e, i) => go(e, from, 280, Math.abs(i - c0) * 24));
+    const sel = $view.querySelector('.cal-head .dh.sel');
+    if (sel && mo.from != null) {   // 日から日へ：色の面が、前の日から次の日へすべる
+      const old = all('.cal-head .dh')[mo.from];
+      if (old) go(sel.querySelector('.dbg'), { transform: `translateX(${old.offsetLeft - sel.offsetLeft}px)` }, 340);
+    }
+    if (sel && mo.type === 'open') {   // 開く：押した日の列の幅から、左右に広がる
+      const dv = $view.querySelector('.dayview'), p = dv.getBoundingClientRect(), q = sel.getBoundingClientRect();
+      go(dv, [{ clipPath: `inset(0 ${Math.max(0, p.right - q.right)}px 0 ${Math.max(0, q.left - p.left)}px)` }, { clipPath: 'inset(0 0 0 0)' }], 420);
+    }
     if (mo.type === 'open') all('.day-side > *').forEach((e, i) => go(e, { opacity: 0, transform: 'translateY(16px) scale(.97)' }, 380, 60 + i * 60));
   }
   function toNav(e) {   // 左下のボタンへの向きと遠さ
@@ -387,7 +396,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v145';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v146';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -787,6 +796,8 @@
   }
   const levelOf = d => (isRest(d) ? 'rest' : lowWhy(d).lv);
   const levelMark = d => { const l = levelOf(d); return l ? `<em class="lv ${l}">${lvIcon(l)}${LEVEL[l][0]}</em>` : ''; };
+  // 日の見出しの中身：dbg は線の内側におさまる色の面、dz は「広げる・たたむ」の印（広い画面だけ）
+  const dhBody = (d, open) => `<i class="dbg"></i><span class="dp"><span class="dw">${DAYS[d.getDay()]}</span><span class="dn num">${d.getDate()}</span></span>${levelMark(d)}<svg class="dz" viewBox="0 0 24 24" aria-hidden="true"><path d="${open ? 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7' : 'M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7'}"/></svg>`;
   const dayStudy = d => { const k = ymd(d); return weekEvents(weekDaysOf(d)).filter(x => x.p.type === 'study' && ymd(x.shown) === k); };
   const isUni = x => /^大学の/.test(x.text);   // 期末の週の「大学の期末試験の勉強」は、診断士のコマに数えない
   const isDaily = x => x.s.day === '毎日';   // 毎日の財務1問（15分）。低電力・超低電力の決まりでは無視する（数えない・薄くしない）。休養の日だけ休み
@@ -887,7 +898,7 @@
       }
     }
     const head = lv ? LEVEL[lv][1] : none ? (n === 0 ? '昨日の睡眠' : '睡眠の記録なし') : 'ふつうの日';
-    const edit = n > 0 || (open && none) ? '' : btn('slp-edit', open ? '閉じる' : none ? (lv === 'rest' ? '睡眠を入れる' : '入れる') : '直す');
+    const edit = n > 0 || (open && none) || (mode === 'tip' && !lv && !none && !open) ? '' : btn('slp-edit', open ? '閉じる' : none ? (lv === 'rest' ? '睡眠を入れる' : '入れる') : '直す');
     const body = `<div class="slp-hd">${lv ? lvIcon(lv) : ''}<b>${head}</b>${edit}</div>${sub ? `<p class="slp-why">${esc(sub)}</p>` : ''}${main ? `<div class="slp-main">${main}</div>` : ''}${form}${n === 0 && !open ? bedNote(d) : ''}`;
     return mode === 'side' ? `<div class="card side slp ${lv}">${body}</div>` : body;
   }
@@ -945,9 +956,9 @@
     const cumA = sumTo(actual, cur), total = sumTo(target, N), goal = goalHtml();
     const lv = restPlan(sd).lv, r = slpRec(ymd(sd)), ask = isT && !r.h && !r.sick && lv !== 'rest';
     const exam = left > 0 ? `<span class="num">${left}</span><small>日</small>` : left === 0 ? '今日' : '終了';
-    const item = (k, name, ic, label, body, cls = '') => (!body ? '' : `<div class="rl${cls}${ui.tip && ui.tip.k === k ? ' open' : ''}" data-tip="${k}">
+    const item = (k, name, ic, label, body, cls = '') => (!body ? '' : `<div class="rl${cls}${ui.tip && ui.tip.k === k ? ` open${ui.tip.pin ? ' pin' : ''}` : ''}" data-tip="${k}">
         <button class="rl-b" type="button" data-action="tip" aria-label="${name}" aria-expanded="${!!(ui.tip && ui.tip.k === k)}">${ic}<span class="num">${label}</span></button>
-        <div class="rl-tip" role="group" aria-label="${name}"><div class="rl-box">${body}</div></div></div>`);
+        <div class="rl-tip" role="group" aria-label="${name}"><div class="rl-box">${body}${/data-action/.test(body) ? '<p class="rl-hint">アイコンを押すと、出したまま操作できます</p>' : ''}</div></div></div>`);
     return `<div class="rail">
       ${item('slp', ask ? '今日の睡眠（まだ入れていない）' : `${isT ? '今日' : mdw(sd)}の過ごし方`, lv ? lvIcon(lv) : railIc('moon'), lv ? { low: '低電力', ultra: '超低電力', rest: '休養' }[lv] : r.h ? `${r.h}h` : '睡眠', `<div class="slp ${lv || ''}">${powerHtml(sd, 'tip')}</div>`, `${lv ? ` lv-${lv}` : ''}${ask ? ' ask' : ''}`)}
       ${item('exam', '試験まで', railIc('exam'), left > 0 ? `${left}日` : left === 0 ? '今日' : '終了', `<div class="stat"><div class="k">試験まで</div><div class="v">${exam}</div>
@@ -975,7 +986,7 @@
     ui.skip = new Set(rps.flatMap(p => [...p.skip])); ui.read = new Set(rps.flatMap(p => [...p.read]));
 
     const head = days.map((d, k) =>
-      `<button class="dh${k === todayCol ? ' today' : ''}" data-action="openday" data-d="${ymd(d)}" aria-label="${mdw(d)}${levelOf(d) ? `（${LEVEL[levelOf(d)][0]}）` : ''}の予定を開く"><span class="dw">${DAYS[d.getDay()]}</span><span class="dd"><span class="dn num">${d.getDate()}</span>${levelMark(d)}</span></button>`).join('');
+      `<button class="dh${k === todayCol ? ' today' : ''}" data-action="openday" data-d="${ymd(d)}" aria-label="${mdw(d)}${levelOf(d) ? `（${LEVEL[levelOf(d)][0]}）` : ''}の予定を開く">${dhBody(d, true)}</button>`).join('');
 
     // 終日の段：多い日は AD_LIMIT 件だけ出し、残りは「＋N」にたたむ。押すと全部の日がひらく（プルダウン）
     const AD_LIMIT = 3;
@@ -1128,7 +1139,7 @@
 
     // 曜日の列は、週の画面と同じ場所に同じ形で出す。表示中の日をもう一度押すと、週の表示に戻る
     const head = days.map((x, k) =>
-      `<button class="dh${k === col ? ' sel' : ''}${diff(t, x) === 0 ? ' today' : ''}" data-action="${k === col ? 'dayback' : 'dayjump'}" data-d="${ymd(x)}" aria-label="${mdw(x)}${levelOf(x) ? `（${LEVEL[levelOf(x)][0]}）` : ''}"${k === col ? ' aria-current="date"' : ''}><span class="dw">${DAYS[x.getDay()]}</span><span class="dd"><span class="dn num">${x.getDate()}</span>${levelMark(x)}</span></button>`).join('');
+      `<button class="dh${k === col ? ' sel' : ''}${diff(t, x) === 0 ? ' today' : ''}" data-action="${k === col ? 'dayback' : 'dayjump'}" data-d="${ymd(x)}" aria-label="${mdw(x)}${levelOf(x) ? `（${LEVEL[levelOf(x)][0]}）` : ''}${k === col ? '。押すと週の表示に戻る' : ''}"${k === col ? ' aria-current="date"' : ''}>${dhBody(x, k !== col)}</button>`).join('');
 
     // 今日、勉強のコマ（25分）の最中だけ、そのコマと重なる予定だけ出し、前後の予定（同じひと続きの診断士のコマも）は隠す。
     // 休憩中や、そのコマを「終わった」にしたあとは隠さない
@@ -1209,14 +1220,15 @@
 
     // 試験まで・睡眠・累計・メモは、週の画面と同じ左のバーに。右側は「いまのコマ」と、低電力・休養の日の過ごし方だけ
     const side = `
-      ${rp.lv ? powerHtml(d, 'side', rp) : ''}${nowCard}
+      ${rp.lv || ui.slpEdit === ymd(d) ? powerHtml(d, 'side', rp) : ''}${nowCard}
       ${!planH && !doneH ? '' : `<div class="card side day-sum">${ring(planH ? doneH / planH : 0)}
         <div><div class="k">${isT ? '今日' : 'この日'}の勉強</div><div class="mid num"><b>${fmtH(doneH)}</b><small> / ${fmtH(planH)}h</small></div><div class="s">${doneN} / ${todo.length} コマ完了</div></div>
       </div>`}
       <figure class="card side motto">
         <blockquote lang="fr">Allez en avant, et la foi vous viendra.</blockquote>
         <figcaption>前へ進め。確信は後からついてくる。<span>― ダランベール</span></figcaption>
-      </figure>`;
+      </figure>
+      ${!rp.lv && slpRec(ymd(d)).h && diff(t, d) <= 0 && ui.slpEdit !== ymd(d) ? `<button class="slp-fix" type="button" data-action="slp-edit" data-d="${ymd(d)}">睡眠の記録を直す</button>` : ''}`;
 
     return `
       <div class="wk-area">
@@ -3219,12 +3231,15 @@
 
   let hov = null;
   $view.addEventListener('mouseover', e => {
+    const h = e.target.closest('.dh[data-action="openday"]'), hc = h && matchMedia('(hover: hover)').matches ? [...h.parentNode.querySelectorAll('.dh')].indexOf(h) : -1;
+    $view.querySelectorAll('.cal:not(.day) [data-col]').forEach(c => c.classList.toggle('peek', +c.dataset.col === hc));   // 日の見出しに乗せたら、広がる列をうすく光らせる
     const x = e.target.closest('.gantt .row-btn'), i = x ? x.dataset.i : null;
     if (i === hov) return;
     $view.querySelectorAll('.gantt .hov').forEach(c => c.classList.remove('hov'));
     if (i != null && matchMedia('(hover: hover)').matches) $view.querySelectorAll(`.gantt .row-btn[data-i="${i}"]`).forEach(c => c.classList.add('hov'));
     hov = i;
   });
+  $view.addEventListener('mouseleave', () => $view.querySelectorAll('.peek').forEach(c => c.classList.remove('peek')));
   let leaving = null;
   $nav.addEventListener('click', () => {
     if (!closeSheet()) return;
@@ -3240,14 +3255,12 @@
   });
   document.querySelector('[data-action="settings"]').addEventListener('click', () => { if (closeSheet()) openSettings(); });
 
-  // 左のバーの吹き出し。カーソルなら合わせている間だけ、押すと出したままにする
-  let tipTimer = 0;
+  // 左のバーの吹き出し。カーソルならアイコンに乗っている間だけ出す。押すと出したままになり、中のボタンも使える
   function setTip(k, pin = false) {
-    clearTimeout(tipTimer);
     ui.tip = k ? { k, pin } : null;
     $view.querySelectorAll('.rl').forEach(x => {
       const on = x.dataset.tip === k;
-      x.classList.toggle('open', on);
+      x.classList.toggle('open', on); x.classList.toggle('pin', on && pin);
       x.querySelector('.rl-b').setAttribute('aria-expanded', String(on));
     });
     placeTip();
@@ -3262,9 +3275,11 @@
   }
   document.addEventListener('pointerover', e => {
     if (e.pointerType !== 'mouse' || drag || rz) return;
-    const it = e.target.closest?.('.rl');
-    if (it) { if (!ui.tip || ui.tip.k !== it.dataset.tip) setTip(it.dataset.tip); else clearTimeout(tipTimer); return; }
-    if (ui.tip && !ui.tip.pin) { clearTimeout(tipTimer); tipTimer = setTimeout(() => { if (ui.tip && !ui.tip.pin) setTip(null); }, 160); }
+    if (ui.tip && ui.tip.pin) return;
+    const it = e.target.closest?.('.rl-b');
+    if (!it) { if (ui.tip) setTip(null); return; }
+    if (e.relatedTarget && it.contains(e.relatedTarget)) return;   // アイコンの中で動いただけ
+    setTip(it.closest('.rl').dataset.tip);
   });
   document.documentElement.addEventListener('mouseleave', () => { if (ui.tip && !ui.tip.pin) setTip(null); });
   document.addEventListener('pointerdown', e => { if (ui.tip && !e.target.closest?.('.rl')) setTip(null); });
