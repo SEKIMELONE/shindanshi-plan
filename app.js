@@ -183,7 +183,8 @@
         const top = y(wk), over = y(body) + body.offsetHeight + 4 - top - innerHeight;
         const at = top + Math.max(0, Math.min(hpx, over));
         scrollTo(0, el && y(el) - at > innerHeight - 60 ? y(el) - innerHeight * 0.6 : at);   // それでも今の時刻が見えないときだけ、今の時刻まで動かす
-      } else {    // 1日：今の時刻が見える位置
+      } else if (sideOnly.matches) scrollTo(0, 0);   // まとめだけのときは、上から
+      else {    // 1日：今の時刻が見える位置
         const on = $view.querySelector('.col.focusing .ev.study.is-now');
         const hdr = on ? $view.querySelector('.cal-sticky').offsetHeight : 0;
         const first = [...$view.querySelectorAll('.cal-body .col .ev')].sort((p, q) => y(p) - y(q))[0];
@@ -323,6 +324,12 @@
     if (ui.tab === 'cal' && !ui.day && !drag && !rz && !$sheet.open && readView() && fitHour()) render();
   }, 200); });
 
+  // 1日の画面：画面の半分くらいまで狭めたら、右側のまとめだけにする（スマホは除く。style.css と同じ条件）
+  const sideOnly = matchMedia('(max-width: 660px) and (min-device-width: 700px)');
+  sideOnly.addEventListener?.('change', () => {   // 広げて戻ったら、隠れていた予定の文字を測り直して、今の時刻へ
+    if (ui.tab === 'cal' && ui.day && !drag && !rz && !sheetOpen() && !$dlg.open) { ui.scrollNow = true; render(); }
+  });
+
   // 短いコマは1行にして上下の真ん中に置く。それでも入らない文字は出さない
   function fitEvents() {
     if (!$view.clientWidth) return;
@@ -406,7 +413,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v165';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v166';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
