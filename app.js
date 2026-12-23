@@ -406,7 +406,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v161';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v162';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -747,11 +747,12 @@
   // ---------- 睡眠と休養（取り決め：claude/睡眠と休養の取り決め.md） ----------
   // 朝に睡眠時間だけ入れると、その日が 低電力／超低電力 かを決まりどおりに判定する。
   // 記録は1日1件、settings の「sleep_日付」に置く（知らない項目を消してしまう古い版でも、settings の中は残る。日ごとに分けて、端末どうしの記録もまとめられる）
-  //   h：睡眠時間（SLEEP_H の区切り。4.5 は「5時間未満」）、sick：体調が悪い、hard：前日に代打などがあった、n：入れたときのその日のコマ数
+  //   h：睡眠時間（SLEEP_H の区切り。4.5 は「5時間未満」）、sick：体調が悪い、mind：極度のメンタル不調（効果は sick と同じ）、hard：前日に代打などがあった、n：入れたときのその日のコマ数
   const slpKey = k => `sleep_${k}`;
   const slpRec = k => S.settings[slpKey(k)] || {};
   // 判定が変わる境目（5・7・7時間半）だけで分ける。h には、その区切りのいちばん短い時間を入れる（前の30分きざみの記録も、同じ区切りに読み替えられる）
   const SLEEP_H = [[4.5, '5時間未満'], [5, '7時間未満'], [7, '7時間半未満'], [7.5, '7時間半以上']];
+  const MIND = 'つらくて何も手につかない';   // 「やる気が出ない」では押せない言い方にしておく（怠ける口実にしないため。本人の希望）
   const sleepOf = h => (h ? SLEEP_H.filter(([v], i) => !i || h >= v).pop() : null);
   const LEVEL = { rest: ['休養', '休養の日'], ultra: ['超低電力', '超低電力の日'], low: ['低電力', '低電力の日'] };
   // 電池の絵（残りの量で 超低電力／低電力／がんばる日＝満タン を分ける）と、月の絵（休養の日）
@@ -764,7 +765,7 @@
     Object.keys(o).forEach(f => { if (!o[f]) delete o[f]; });
     // 上限（半分）の元になるコマ数は、最初に入れたときの数で決めておく（貯めたコマから足しても上限が増えないように）
     if (o.n == null) o.n = realSlots(dayStudy(parse(k))).length;
-    if (!o.h && !o.sick && !o.hard) delete S.settings[slpKey(k)]; else S.settings[slpKey(k)] = o;
+    if (!o.h && !o.sick && !o.mind && !o.hard) delete S.settings[slpKey(k)]; else S.settings[slpKey(k)] = o;
     save();
   }
   // 休養の日：カレンダーを読めている週は「休養の日」という予定がある日、読めていなければ PLAN.rest の日
@@ -777,7 +778,7 @@
   // 判定の理由（どれか1つでも当てはまればその日になる）
   function lowWhy(d) {
     const r = slpRec(ymd(d)), y = slpRec(ymd(addDays(d, -1)));
-    if (r.sick || (r.h && r.h < 5)) return { lv: 'ultra', why: [r.sick && '体調が悪い', r.h && r.h < 5 && '睡眠5時間未満'].filter(Boolean) };
+    if (r.sick || r.mind || (r.h && r.h < 5)) return { lv: 'ultra', why: [r.sick && '体調が悪い', r.mind && MIND, r.h && r.h < 5 && '睡眠5時間未満'].filter(Boolean) };
     const why = [r.h && r.h < 7 && '睡眠7時間未満', r.h && r.h >= 7 && r.h < 7.5 && y.h && y.h < 7.5 && '2日続けて7時間半未満', r.hard && '前の日の負担が大きかった'].filter(Boolean);
     return { lv: why.length ? 'low' : '', why };
   }
@@ -850,11 +851,11 @@
     const n = diff(today(), d), k = ymd(d), r = slpRec(k), pl = plan || restPlan(d), lv = pl.lv;
     if (n > 0 && lv !== 'rest') return '';
     const btn = (a, txt, more = '') => `<button class="chip" type="button" data-action="${a}" data-d="${k}"${more}>${txt}</button>`;
-    const none = !r.h && !r.sick;
+    const none = !r.h && !r.sick && !r.mind;
     // 休養の日は判定がいらないので、入力はたたんでおく
     const open = n <= 0 && (ui.slpEdit === k || (n === 0 && none && lv !== 'rest'));
     const form = !open ? '' : `<div class="slp-form">
-        <div class="slp-t" role="group" aria-label="当てはまるもの">${btn('slp-t', '体調が悪い', ` data-k="sick" aria-pressed="${!!r.sick}"`)}${btn('slp-t', `${n === 0 ? '昨日' : '前の日'}に代打・模試監督などがあった`, ` data-k="hard" aria-pressed="${!!r.hard}"`)}</div>
+        <div class="slp-t" role="group" aria-label="当てはまるもの">${btn('slp-t', '体調が悪い', ` data-k="sick" aria-pressed="${!!r.sick}"`)}${btn('slp-t', MIND, ` data-k="mind" aria-pressed="${!!r.mind}"`)}${btn('slp-t', `${n === 0 ? '昨日' : '前の日'}に代打・模試監督などがあった`, ` data-k="hard" aria-pressed="${!!r.hard}"`)}</div>
         <div class="slp-q">何時間寝た？</div>
         <div class="slp-h num" role="group" aria-label="睡眠時間">${SLEEP_H.map(([v, t]) => btn('slp-h', t, ` data-v="${v}" aria-pressed="${!!r.h && sleepOf(r.h)[0] === v}"`)).join('')}</div>
       </div>`;
@@ -939,7 +940,7 @@
     const t = today(), sd = day && (diff(t, day) < 0 || restPlan(day).lv === 'rest') ? day : t, isT = diff(t, sd) === 0,   // 1日の画面では、その日の睡眠と過ごし方
        left = diff(t, examD()), ew = examWeek() === w;
     const cumA = sumTo(actual, cur), total = sumTo(target, N), goal = goalHtml();
-    const lv = restPlan(sd).lv, r = slpRec(ymd(sd)), ask = isT && !r.h && !r.sick && lv !== 'rest';
+    const lv = restPlan(sd).lv, r = slpRec(ymd(sd)), ask = isT && !r.h && !r.sick && !r.mind && lv !== 'rest';
     const exam = left > 0 ? `<span class="num">${left}</span><small>日</small>` : left === 0 ? '今日' : '終了';
     const item = (k, name, ic, label, body, cls = '') => (!body ? '' : `<div class="rl${cls}${ui.tip && ui.tip.k === k ? ` open${ui.tip.pin ? ' pin' : ''}` : ''}" data-tip="${k}">
         <button class="rl-b" type="button" data-action="tip" aria-label="${name}" aria-expanded="${!!(ui.tip && ui.tip.k === k)}">${ic}<span class="num">${label}</span></button>

@@ -756,6 +756,7 @@ body.bar-hidden .selbar { bottom: calc(env(safe-area-inset-bottom) + 14px); }
   .dh .lv-ic { width: 14px; height: 9px; }
 
   .side .slp-do > div { grid-template-columns: 1fr; gap: 3px; }
+  .side .slp-hd { flex-wrap: wrap; }
   .side .slp-hd .lv-ic { display: none; }
   .side .slp-hd b { font-size: 15px; }
   .side .slp-hd .chip { padding: 3px 9px; }
