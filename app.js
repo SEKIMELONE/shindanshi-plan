@@ -408,7 +408,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v153';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v154';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1347,7 +1347,7 @@
   }
   // 反映する期間。2セメ（後期）は学年暦で授業が 2/3（水）まで → その週（月〜日）の終わりまで
   const SEM_END = '2027-02-03';
-  const GCAL_SPANS = [['near', '今週と来週だけ'], ['sem', '3月の終わりまで（春休みの終わり）'], ['all', '計画の最後まで（試験まで）']];
+  // 送る期間（settings.gcal.span）：near＝今週と来週だけ、sem＝3月の終わりまで、all＝計画の最後まで
   const SPRING_END = '2027-03-31';   // 「3月の終わりまで」で送る最後の日（前は後期の授業の終わりまでだった）
   const PER_RUN = 2;                     // 1回に送るのは2週まで（Google の作成回数の制限を避ける。25分コマで1週40件ほど）
   let gMore = 0, gLeft = 0;
@@ -3134,10 +3134,7 @@
           + row('90分のコマを25分×3に分ける', '間に5分休む。減った分は財務・会計の追加コマになる', swc('pomo', st.pomo !== false)))
         + card('財務1問（15分）', row('平日', '', sel('daily', DAILY_TIMES, dailyAt(false))) + row('土日', '', sel('dailyWE', DAILY_TIMES, dailyAt(true)))),
       cal: card('アプリに出すカレンダー', `<div id="calpick">${(st.gcal.read || []).map(c => calRow(c, true)).join('') || '<p class="set-note">まだ選んでいません</p>'}</div>`
-          + row('時間割の講義を出さない', 'カレンダーに授業があるとき、二重に出さない', swc('ghide', st.gcal.hideLect)), '<button class="btn small" type="button" data-dlg="gcals">一覧を読み込む</button>')
-        + card('Googleカレンダーに送るコマ', row('送る期間', '', sel('gspan', GCAL_SPANS, st.gcal.span || 'sem'))
-          + row('コマの色', '終わったコマはグレー', sel('gcolor', GCAL_COLORS, st.gcal.color))
-          + row('講義も送る', '', swc('glect', st.gcal.lectures))),
+          + row('時間割の講義を出さない', 'カレンダーに授業があるとき、二重に出さない', swc('ghide', st.gcal.hideLect)), '<button class="btn small" type="button" data-dlg="gcals">一覧を読み込む</button>'),
       sync: card('', `<div class="set-stat">${gcalOn() ? `<p class="${gerr ? 'warn' : ''}" data-gsync>${esc(syncNoteText())}</p><button class="btn small" type="button" data-dlg="gsync">今すぐ反映</button>` : '<p class="off">まだつながっていません</p>'}</div>
           <p class="set-note">勉強のコマをGoogleカレンダーの「診断士プラン」に送り、記録もGoogleに保管します。同じつなぎ先を入れた端末どうしで、記録がそろいます。</p>`)
         + `<details class="set-card" ${gcalOn() ? '' : 'open'}><summary>つなぎ先（URLと合言葉）</summary>
@@ -3192,7 +3189,7 @@
         const url = fval('gurl').trim(), token = fval('gtoken').trim();
         if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url) || !token) { showSetTab('sync'); $form.querySelector('[name=gurl]').closest('details').open = true; toast('URL（https://script.google.com/…）と合言葉を入れてください'); return false; }
         const prev = S.settings.gcal;
-        S.settings.gcal = { ...prev, url, token, lectures: !!$form.elements.glect.checked, color: fval('gcolor'), span: fval('gspan') || 'sem' };
+        S.settings.gcal = { ...prev, url, token };
         if (act === 'gtest') {
           gcalPost({ ping: true })
             .then(j => toast(`つながりました（カレンダー「${j.calendar}」）`))
@@ -3228,11 +3225,10 @@
       const start = fval('start'), exam = fval('exam');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(exam)) { showSetTab('base'); toast('日付を入れてください'); return false; }
       const gcal = {
-        url: fval('gurl').trim(), token: fval('gtoken').trim(), lectures: !!$form.elements.glect.checked, color: fval('gcolor'),
+        ...st.gcal,   // 送る期間・コマの色・講義を送るかは設定画面に出さない。入っている値をそのまま使う
+        url: fval('gurl').trim(), token: fval('gtoken').trim(),
         read: [...$form.querySelectorAll('[name=rcal]:checked')].map(i => ({ id: i.value, name: i.dataset.name })),
         hideLect: !!$form.elements.ghide.checked,
-        addCal: st.gcal.addCal,
-        span: fval('gspan') || 'sem',
       };
       const reconnect = gcal.url !== st.gcal.url || gcal.token !== st.gcal.token;
       S.settings = { ...st, start, exam, theme: fval('theme'), design: fval('design'), pomo: !!$form.elements.pomo.checked, dailyAt: fval('daily'), dailyAtWE: fval('dailyWE'), gcal };
