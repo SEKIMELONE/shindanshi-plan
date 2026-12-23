@@ -116,6 +116,11 @@
 
   // ---------- 勉強時間 ----------
   const wk = w => S.weeks[w] || {};
+  // 週のメモ：アプリで書いたものがあればそれ、なければ計画表のメモ
+  const weekMemo = w => (typeof wk(w).note === 'string' ? wk(w).note : range(w, 7) || '');
+  const memoHtml = (w, empty = 'メモを書く') => { const m = weekMemo(w); return `<button class="wk-memo${m ? '' : ' none'}" type="button" data-action="memo" data-w="${w}" aria-label="この週のメモ${m ? `：${esc(m)}` : ''}（押すと書き直せる）"><span>${esc(m || empty)}</span></button>`; };
+  const memoIn = () => document.querySelector('.wk-memo-in');
+  let memoLater = false, memoDone = () => {};
   const setWk = (w, patch) => { S.weeks[w] = { ...wk(w), ...patch }; };
   // 記録のキー：時間割の行 "3"、25分に分けたコマ "3.0"〜"3.2"、追加のコマ "p0"…
   const POMO = 25, BREAK = 5;
@@ -152,6 +157,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function render() {
+    if (memoIn()) { memoLater = true; return; }   // メモを書いている途中は描き直さない（書き終えたら描き直す）
     sweepStock();
     applyTheme();
     // 左下のボタン：カレンダーでは「チャート」へ、チャートの画面では「カレンダー」へ戻る
@@ -237,7 +243,7 @@
       const wait = Math.abs(+col.dataset.col - c0) * 24;
       for (const e of col.querySelectorAll('.ev')) go(e, from, 300, wait);
     }
-    if (v) go($view.querySelector('.cal-weekbar .num'), { opacity: 0, transform: `translateX(${v * 14}px)` }, 260);
+    if (v) go($view.querySelector('.cal-weekbar :is(.num, .wk-mid)'), { opacity: 0, transform: `translateX(${v * 14}px)` }, 260);
     if (mo.type === 'slide' && !b.day || mo.type === 'cal') all('.cal-head .dh').forEach((e, i) => go(e, from, 280, Math.abs(i - c0) * 24));
     const sel = $view.querySelector('.cal-head .dh.sel');
     if (sel && mo.from != null) {   // 日から日へ：色の面が、前の日から次の日へすべる
@@ -294,7 +300,7 @@
     for (const e of $view.querySelectorAll('.ev.study')) if (e.dataset.u === uid && e.dataset.d === key) e.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.09)' }, { transform: 'scale(1)' }], { duration: 420, easing: SPRING });
   }
 
-  // 週の画面：「貯めたコマ」から下の6時〜24時が、画面に収まる1時間の高さにする。変わったら true
+  // 週の画面：上に残す段から下の6時〜24時が、画面に収まる1時間の高さにする。変わったら true
   let viewW = 0, viewH = 0;
   function readView() {   // スマホのアドレスバーの出入りくらいの高さの変化では、大きさを変えない
     if (innerWidth === viewW && Math.abs(innerHeight - viewH) <= 100) return false;
@@ -322,7 +328,7 @@
   // 短いコマは1行にして上下の真ん中に置く。それでも入らない文字は出さない
   function fitEvents() {
     if (!$view.clientWidth) return;
-    const pin = $view.querySelector('.wk-pin');   // 週の画面で上に残す「貯めたコマ」の高さ（カレンダーの見出しをその下に止める）
+    const pin = $view.querySelector('.wk-pin');   // 週の画面で上に残す段の高さ（カレンダーの見出しをその下に止める）
     if (pin) document.documentElement.style.setProperty('--wkpin-h', `${pin.offsetHeight}px`);   // 画面が隠れていて幅が0のときは測れないので、見えてからやり直す
     const hdr = ui.day && $view.querySelector('.cal-sticky');   // 1日の画面：右側のまとめを、見出しの下に止める
     if (hdr) document.documentElement.style.setProperty('--dayhdr-h', `${hdr.offsetHeight + (pin ? pin.offsetHeight : 0)}px`);
@@ -402,7 +408,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v152';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v153';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -956,12 +962,11 @@
     exam: '<path d="M6 21V4M6 5h11.5l-2.2 3.7 2.2 3.8H6"/>',
     total: '<path d="M4.5 19.5h15M7 16v-4M12 16V6M17 16V9.5"/>',
     goal: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.2l2.8 2.8L16 9.5"/>',
-    memo: '<path d="M5 4.5h14v10L14.5 19.5H5zM8.5 9h7M8.5 12.5h4"/>',
   };
   const railIc = n => `<svg class="rl-ic" viewBox="0 0 24 24" aria-hidden="true">${RAIL_IC[n]}</svg>`;
   function railHtml(w, cur, day) {
     const t = today(), sd = day && (diff(t, day) < 0 || restPlan(day).lv === 'rest') ? day : t, isT = diff(t, sd) === 0,   // 1日の画面では、その日の睡眠と過ごし方
-       left = diff(t, examD()), note = range(w, 7), ew = examWeek() === w;
+       left = diff(t, examD()), ew = examWeek() === w;
     const cumA = sumTo(actual, cur), total = sumTo(target, N), goal = goalHtml();
     const lv = restPlan(sd).lv, r = slpRec(ymd(sd)), ask = isT && !r.h && !r.sick && lv !== 'rest';
     const exam = left > 0 ? `<span class="num">${left}</span><small>日</small>` : left === 0 ? '今日' : '終了';
@@ -974,7 +979,6 @@
         <div class="s">${left > 0 ? `${mdw(examD())} · あと約${Math.round(left / 7)}週` : `${md(examD())}・${md(addDays(examD(), 1))}`}</div>${left > 0 ? `<div class="s since">始めてから<b>${sinceP()}%</b></div>` : ''}</div>${ew ? `<p class="rl-p"><b>この週は1次試験</b>　${mdw(examD())}・${mdw(addDays(examD(), 1))}</p>` : ''}`, ew ? ' hot' : '')}
       ${item('total', '累計の勉強時間', railIc('total'), `${pct(cumA, total)}%`, `<div class="stat"><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s since">計画全体の<b>${pct(cumA, total)}%</b></div></div>`)}
       ${item('goal', '最低限の目標', railIc('goal'), '最低限', goal)}
-      ${item('memo', 'この週のメモ', railIc('memo'), 'メモ', note ? `<b class="rl-t">${w === cur ? '今週' : `第${w}週`}のメモ</b><p class="rl-p">${esc(note)}</p>` : '')}
     </div>`;
   }
 
@@ -1040,7 +1044,7 @@
         <div class="cal-sticky">
           <div class="cal-weekbar">
             <button class="navbtn" data-action="calweek" data-v="-1" ${w <= 1 ? 'disabled' : ''} aria-label="前の週">‹</button>
-            <span class="num">${md(days[0])}〜${md(days[6])}<small>　第${w}週</small>${w !== cur ? '<button class="wk-now" data-action="calweek" data-v="0">今週に戻る</button>' : ''}</span>
+            <div class="wk-mid">${memoHtml(w, '今週のメモを書く'.replace('今週', w === cur ? '今週' : 'この週'))}${w !== cur ? '<button class="wk-now" data-action="calweek" data-v="0">今週に戻る</button>' : ''}</div>
             <button class="navbtn" data-action="calweek" data-v="1" ${w >= N ? 'disabled' : ''} aria-label="次の週">›</button>
           </div>
           <div class="cal-row cal-head"><div class="gutter"></div>${head}</div>
@@ -1221,9 +1225,9 @@
       nowCard = planH || doneH ? '' : `<div class="tile side now-card idle w2"><div class="k"><span>この日のコマ</span></div><div class="nm">${rp.lv === 'rest' || rp.lv === 'ultra' ? 'お休み' : 'なし'}</div></div>`;   // コマがある日は、下の「この日の勉強」で足りる
     }
 
-    // 右側：チャートの画面と同じタイルの並び。左のバーの中身（過ごし方・試験まで・累計・最低限・メモ）も、押さずに見えるように出す
+    // 右側：チャートの画面と同じタイルの並び。左のバーの中身（過ごし方・試験まで・累計・最低限）とメモも、押さずに見えるように出す
     const pw = powerHtml(d, 'side', rp), pwBig = !!pw && (!!rp.lv || pw.includes('slp-form'));   // 低電力・休養の日と、睡眠を入れるときは横いっぱい
-    const left = diff(t, examD()), cumA = sumTo(actual, weekOf(t)), total = sumTo(target, N), goal = goalHtml(), note = range(w, 7);
+    const left = diff(t, examD()), cumA = sumTo(actual, weekOf(t)), total = sumTo(target, N), goal = goalHtml();
     const half = [
       planH || doneH ? ['d-sum', `${ring(planH ? doneH / planH : 0)}<div><div class="k">${isT ? '今日' : 'この日'}の勉強</div><div class="v num">${fmtH(doneH)}<small>/${fmtH(planH)}h</small></div><div class="s">${doneN} / ${todo.length} コマ完了</div></div>`] : null,
       pw && !pwBig ? ['', pw] : null,
@@ -1233,7 +1237,7 @@
     const side = `${pwBig ? pw : ''}${nowCard}
       ${half.map(([c, h], i) => { const w2 = i === half.length - 1 && half.length % 2 ? ' w2' : ''; return c ? `<section class="tile ${c}${w2}">${h}</section>` : h.replace('class="tile side slp', `class="tile side slp${w2}`); }).join('')}
       ${goal ? `<section class="tile side d-goal w2">${goal}</section>` : ''}
-      ${note ? `<section class="tile side d-memo w2"><div class="k">${w === weekOf(t) ? '今週' : `第${w}週`}のメモ</div><p class="rl-p">${esc(note)}</p></section>` : ''}
+      <section class="tile side d-memo w2"><div class="k">${w === weekOf(t) ? '今週' : `第${w}週`}のメモ</div>${memoHtml(w)}</section>
       <figure class="tile side motto w2">
         <blockquote lang="fr">Allez en avant, et la foi vous viendra.</blockquote>
         <figcaption>前へ進め。確信は後からついてくる。<span>― ダランベール</span></figcaption>
@@ -3365,6 +3369,7 @@
       }
       case 'slot': openSlot(el.dataset.u, el.dataset.d); break;
       case 'ext': openExt(el.dataset.k, +el.dataset.n); break;
+      case 'memo': editMemo(el); break;
       case 'openday': case 'dayjump': ui.day = el.dataset.d; ui.scrollNow = true; render(); break;
       case 'dayshift': ui.day = ymd(addDays(parse(ui.day), +el.dataset.v)); ui.scrollNow = true; render(); break;
       case 'daytoday': ui.day = ymd(today()); ui.scrollNow = true; render(); break;
@@ -3400,6 +3405,33 @@
       case 'edit-gantt': editGantt(+el.dataset.i); break;
     }
   }
+  // 週のメモをその場で書き直す。Enter か、ほかの場所を押すと保存。Esc で取り消し
+  function editMemo(btn) {
+    const w = +btn.dataset.w, bar = !!btn.closest('.cal-weekbar'), old = weekMemo(w);
+    const f = document.createElement(bar ? 'input' : 'textarea');
+    f.className = 'wk-memo-in'; f.value = old; f.placeholder = 'メモ'; f.autocomplete = 'off'; f.enterKeyHint = 'done';
+    f.setAttribute('aria-label', 'この週のメモ');
+    if (!bar) f.rows = 3;
+    btn.replaceWith(f); f.focus(); f.setSelectionRange(f.value.length, f.value.length);
+    let over = false;
+    const finish = keep => {
+      if (over) return;
+      over = true;
+      const v = f.value.trim();
+      if (keep && v !== old) { setWk(w, { note: v }); save(); toast('メモを保存しました'); }
+      const box = document.createElement('div'); box.innerHTML = memoHtml(w, btn.classList.contains('none') ? btn.textContent : undefined);
+      f.replaceWith(box.firstElementChild);
+      if (memoLater || !bar || v !== old) { memoLater = false; setTimeout(render, 300); }   // 押した所の操作が終わってから描き直す
+    };
+    memoDone = () => finish(true);
+    f.addEventListener('blur', memoDone);
+    f.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
+      else if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); finish(true); }
+    });
+  }
+  // iPad などでは、ほかの場所を押しても欄から離れないので、ここで書き終わりにする（そのタップで予定は入れない）
+  document.addEventListener('pointerdown', e => { const f = memoIn(); if (f && e.target !== f) { tipClosedAt = Date.now(); memoDone(); } }, true);
   $view.addEventListener('click', e => {
     if (Date.now() - dragEndedAt < 400) return;   // ドラッグを離したときのクリックは無視
     const el = e.target.closest('[data-action]');

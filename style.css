@@ -1106,3 +1106,19 @@ details.set-card .steps { margin: 0 0 12px; font-size: 13px; color: var(--muted)
 .es-stk small { margin-left: auto; font-size: 12.5px; color: var(--muted); }
 .es-stk-all { align-self: flex-start; margin-top: 4px; padding: 6px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 :is(.es-stk-go, .es-stk-all):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 週のメモ：週の切り替えの間に出し、押すとその場で書き直せる */
+.wk-mid { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; }
+.wk-mid .wk-now { flex: none; }
+.wk-memo { min-width: 0; max-width: 100%; padding: 4px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 700; line-height: 1.35; text-align: center; cursor: text; }
+.wk-memo span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.wk-memo.none { color: var(--faint); font-weight: 600; }
+.wk-memo:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .wk-memo:hover { background: var(--surface-2); } }
+.wk-memo-in { flex: 1; min-width: 0; width: 100%; max-width: 760px; box-sizing: border-box; padding: 3px 10px; border: 2px solid var(--accent); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; outline: none; }
+.cal-weekbar .wk-memo-in { height: 28px; }
+.d-memo .wk-memo { display: block; width: calc(100% + 12px); max-width: none; margin: 2px -6px 0; padding: 4px 6px; text-align: left; line-height: 1.6; }
+.d-memo .wk-memo span { display: block; }
+.d-memo .wk-memo-in { display: block; margin-top: 4px; line-height: 1.5; resize: none; }
+@media (min-width: 640px) { .cal-weekbar .wk-memo span { -webkit-line-clamp: 1; } }
+@media (pointer: coarse) { .wk-memo-in { font-size: 16px; } }   /* 小さい字の欄は、iPhone・iPad で押すと画面が拡大するため */
