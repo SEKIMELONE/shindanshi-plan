@@ -177,8 +177,12 @@
         const top = y(wk), over = y(body) + body.offsetHeight + 4 - top - innerHeight;
         const at = top + Math.max(0, Math.min(hpx, over));
         scrollTo(0, el && y(el) - at > innerHeight - 60 ? y(el) - innerHeight * 0.6 : at);   // それでも今の時刻が見えないときだけ、今の時刻まで動かす
-      } else {    // 1日：今の時刻が見える位置。今日でなければ朝6時から
-        scrollTo(0, el ? Math.max(0, y(el) - innerHeight * 0.3) : 0);
+      } else {    // 1日：今の時刻が見える位置
+        const on = $view.querySelector('.col.focusing .ev.study.is-now');
+        const hdr = on ? $view.querySelector('.cal-sticky').offsetHeight : 0;
+        const first = [...$view.querySelectorAll('.cal-body .col .ev')].sort((p, q) => y(p) - y(q))[0];
+        // コマの最中は、いまのコマを画面のまん中に。今日でなければ、その日の最初の予定から
+        scrollTo(0, on ? Math.max(0, y(on) + on.offsetHeight / 2 - (innerHeight + hdr) / 2) : el ? Math.max(0, y(el) - innerHeight * 0.4) : first ? Math.max(0, y(first) - $view.querySelector('.cal-sticky').offsetHeight - 40) : 0);
       }
     }
     gcalSchedule();
@@ -243,6 +247,7 @@
       const dv = $view.querySelector('.dayview'), p = dv.getBoundingClientRect(), q = sel.getBoundingClientRect();
       go(dv, [{ clipPath: `inset(0 ${Math.max(0, p.right - q.right)}px 0 ${Math.max(0, q.left - p.left)}px)` }, { clipPath: 'inset(0 0 0 0)' }], 420);
     }
+    if (mo.type === 'open') all('.day-side .ring-fg').forEach(e => go(e, { strokeDasharray: '0 208' }, 800, 200));
     if (mo.type === 'open') all('.day-side > *').forEach((e, i) => go(e, { opacity: 0, transform: 'translateY(16px) scale(.97)' }, 380, 60 + i * 60));
   }
   function toNav(e) {   // 左下のボタンへの向きと遠さ
@@ -390,13 +395,13 @@
   let HOUR_PX = 40;                     // 週表示の1時間の高さ。6時〜24時が1画面に収まるように fitHour が決める
   const HOUR_MIN = 34, HOUR_MAX = 60;   // これより縮めるとコマの名前が読めない／これより広げても見やすくならない
   const HOUR_READ = 44;                 // 低い画面では、6時台が見出しの下に隠れてもよいので、この高さまでは大きくする
-  const DAY_HPX = 64;                   // 日表示の1時間の高さ（15分＝16px）
+  const DAY_HPX = 144;                  // 日表示の1時間の高さ（25分のコマ＝60px）
   let hpx = HOUR_PX;                    // いま表示中の画面の1時間の高さ（ドラッグで使う）
   const snap = () => (ui.day ? 5 : 10);  // 移動は10分刻み（大学の時限が10分単位なので）。1日の拡大表示では5分刻み
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v147';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v148';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -754,6 +759,8 @@
     if (mode === 'day') {
       const tk = read ? READ_ONLY : evTask(x), rng = x.p.type !== 'study' || off ? '' : read ? readRange(x) : evRange(x);
       inner = `${x.a == null ? '' : `<i class="tm num">${hm(x.a)}〜${hm(x.b)}</i>`}<b>${esc(evName(x))}</b>${tk ? `<span>${esc(tk)}</span>` : ''}${rng ? `<small>${esc(rng)}</small>` : ''}${offTag}`;
+      // コマの最中は、今の時刻の線をコマの中にも引く（文字の後ろを通す。上に重ねると、完了の取り消し線に見える）
+      if (isNow && movable && !x.done && x.a != null) inner += `<i class="now-in" style="top:${((new Date().getHours() * 60 + new Date().getMinutes() - x.a) / (x.b - x.a) * 100).toFixed(1)}%"></i>`;
     }
     return `<button class="${cls}" style="${style}${x.c ? `;--c:${x.c}` : ''}" data-action="slot" data-u="${x.uid}" data-d="${x.key}"
       ${movable ? `data-movable="1" data-dur="${x.flex ? (x.u.dur || POMO) : x.a == null ? 0 : x.b - x.a}" data-allday="${x.a == null ? 1 : 0}"${x.flex ? ' data-flex="1"' : ''}` : ''} aria-label="${esc(label)}">${inner}</button>`;
@@ -900,7 +907,7 @@
     const head = lv ? LEVEL[lv][1] : none ? (n === 0 ? '昨日の睡眠' : '睡眠の記録なし') : 'ふつうの日';
     const edit = n > 0 || (open && none) || (mode === 'tip' && !lv && !none && !open) ? '' : btn('slp-edit', open ? '閉じる' : none ? (lv === 'rest' ? '睡眠を入れる' : '入れる') : '直す');
     const body = `<div class="slp-hd">${lv ? lvIcon(lv) : ''}<b>${head}</b>${edit}</div>${sub ? `<p class="slp-why">${esc(sub)}</p>` : ''}${main ? `<div class="slp-main">${main}</div>` : ''}${form}${n === 0 && !open ? bedNote(d) : ''}`;
-    return mode === 'side' ? `<div class="card side slp ${lv}">${body}</div>` : body;
+    return mode === 'side' ? `<div class="tile side slp ${lv}${lv || open ? ' w2' : ''}">${body}</div>` : body;
   }
   // 低電力の日の上限に届いたら、「記録しました」に続けて知らせる
   function doneMsg(txt, d) {
@@ -1148,14 +1155,17 @@
     const lay0 = timed.concat(extD.filter(x => x.a != null));
     const lay = hideOthers ? lay0.filter(x => x.a < focus.b && x.b > focus.a) : lay0;
     layoutLanes(lay);
-    // 隠している間は、列の全体に斜線を1枚かぶせる。いまのコマだけ斜線の上に浮かせ、重なる予定は斜線の下に置く。時刻の横線と今の線は消す
+    // 隠している間は、列の全体に斜線を1枚かぶせる。いまのコマだけ斜線の上に浮かせ、重なる予定は斜線の下に置く。時刻の横線は消し、今の線だけ残す
     const veil = hideOthers ? '<div class="focus-veil"></div>' : '';
     const hours = [];
     for (let h = MIN_H + 1; h < MAX_H; h++) hours.push(`<span class="hl num" style="top:${(h - MIN_H) * DAY_HPX}px">${h}:00</span>`);
+    for (let m = MIN_H * 60 + 30; m < MAX_H * 60; m += 60) hours.push(`<span class="hl num q" style="top:${(m - MIN_H * 60) / 60 * DAY_HPX}px">${hm(m)}</span>`);
     const blocks = lay.map(x => {
       const top = (x.a - MIN_H * 60) / 60 * DAY_HPX, hgt = (x.b - x.a) / 60 * DAY_HPX, lw = 100 / x.lanes;
       const pos = `top:${top.toFixed(1)}px;height:${(hgt - 2).toFixed(1)}px;left:calc(${(x.lane * lw).toFixed(3)}% + 3px);width:calc(${lw.toFixed(3)}% - 7px)`;
-      return x.ext ? extHtml(x, pos, 'day') : evHtml(x, pos, isT && nowMin >= x.a && nowMin < x.b, 'day');
+      // 重なる予定がずっと前に始まっているときは、名前が画面の上に隠れないよう、文字だけ下げる
+      const push = hideOthers && x !== focus ? (focus.a - 45 - x.a) / 60 * DAY_HPX : 0;
+      return x.ext ? extHtml(x, push > 0 ? `${pos};padding-top:${push.toFixed(1)}px` : pos, 'day') : evHtml(x, pos, isT && nowMin >= x.a && nowMin < x.b, 'day');
     }).join('');
     const line = isT && nowMin >= MIN_H * 60 && nowMin <= MAX_H * 60
       ? `<div class="nowline" style="top:${((nowMin - MIN_H * 60) / 60 * DAY_HPX).toFixed(1)}px"></div>` : '';
@@ -1182,7 +1192,7 @@
         const btn = cur.p.type !== 'study' ? ''
           : cur.done ? '<div class="pill good">✓ 終わった</div>'
             : `<button class="btn primary small" data-action="quickdone" data-u="${cur.uid}" data-d="${cur.key}">終わった（＋${fmtGain(cur.hours)}）</button>`;
-        nowCard = `<div class="card side now-card" style="--c:${cur.c || 'var(--faint)'}">
+        nowCard = `<div class="tile side now-card w2" style="--c:${cur.c || 'var(--faint)'}">
           <div class="k"><span><span class="live"></span>${cur.p.type === 'lecture' ? '講義中' : 'いまのコマ'}</span><span class="clock num" data-clock>${clock()}</span></div>
           <div class="nm">${esc(evName(cur))}</div><div class="tk">${esc(tkOf(cur))}</div>
           <div class="big num"><small>残り</small><span data-cd="${e0}">${fmtLeft(e0 - Date.now())}</span></div>
@@ -1193,7 +1203,7 @@
         // 「休憩中」と出すのは、勉強のコマとコマの間だけ。授業や予定の最中はその名前、それ以外は「次のコマ」
         const busy = extD.filter(x => x.a != null && nowMin >= x.a && nowMin < x.b && !/^(睡眠|休養|休み)/.test(x.e.title || '')).sort((p, q) => p.b - q.b)[0];
         const brk = !busy && prev && nowMin - prev.b <= 30 && next.a - prev.b <= 30;
-        nowCard = `<div class="card side now-card idle" style="--c:${next.c || 'var(--faint)'}">
+        nowCard = `<div class="tile side now-card idle w2" style="--c:${next.c || 'var(--faint)'}">
           <div class="k"><span>${busy ? `<span class="num">〜${hm(busy.b)}</span> ${esc(busy.e.title)}` : brk ? '休憩中' : '次のコマ'}</span><span class="clock num" data-clock>${clock()}</span></div>
           ${busy || brk ? '<div class="pk" style="margin-top:6px">次のコマ</div>' : ''}
           <div class="nm" style="margin-top:0">${esc(evName(next))}</div><div class="tk">${esc(tkOf(next))}</div>
@@ -1201,29 +1211,31 @@
           <div class="s num">${hm(next.a)}〜${hm(next.b)}</div>${rangeBox(next)}${prevBox}</div>`;
       } else {
         const rest0 = todo.filter(x => !x.done && x.hours > 0).length;   // 時間が過ぎただけで、まだ終わっていないコマ
-        nowCard = `<div class="card side now-card idle">
+        nowCard = `<div class="tile side now-card idle w2">
           <div class="k"><span>今日のコマ</span><span class="clock num" data-clock>${clock()}</span></div>
           <div class="nm">${rp.need ? '貯めたコマから選ぶ' : rp.lv === 'rest' || rp.lv === 'ultra' ? 'お休み' : rest0 ? `あと${rest0}コマ` : 'おしまい'}</div><div class="s">${rest0 && !rp.need ? '予定の時間は過ぎました。やったコマは、押せば記録できます' : rp.need ? `あと${rp.need}コマ。${READ_ONLY}` : todo.length ? `${doneN} / ${todo.length} コマ終わりました` : rp.skip.size ? '今日は勉強を休む日です' : '今日は勉強のコマがありません'}</div>${prevBox}</div>`;
       }
     } else {
-      nowCard = `<div class="card side now-card idle">
-        <div class="k"><span>${diff(t, d) > 0 ? 'この日の予定' : 'この日の結果'}</span></div>
-        ${diff(t, d) > 0
-    ? `<div class="nm num">${todo.length} コマ</div><div class="s num">予定 ${fmtH(planH)}h</div>`
-    : `<div class="nm num">${doneN} / ${todo.length} コマ</div><div class="s num">終わった ${fmtH(doneH)}h · 予定 ${fmtH(planH)}h</div>`}</div>`;
+      nowCard = planH || doneH ? '' : `<div class="tile side now-card idle w2"><div class="k"><span>この日のコマ</span></div><div class="nm">${rp.lv === 'rest' || rp.lv === 'ultra' ? 'お休み' : 'なし'}</div></div>`;   // コマがある日は、下の「この日の勉強」で足りる
     }
 
-    // 試験まで・睡眠・累計・メモは、週の画面と同じ左のバーに。右側は「いまのコマ」と、低電力・休養の日の過ごし方だけ
-    const side = `
-      ${rp.lv || ui.slpEdit === ymd(d) ? powerHtml(d, 'side', rp) : ''}${nowCard}
-      ${!planH && !doneH ? '' : `<div class="card side day-sum">${ring(planH ? doneH / planH : 0)}
-        <div><div class="k">${isT ? '今日' : 'この日'}の勉強</div><div class="mid num"><b>${fmtH(doneH)}</b><small> / ${fmtH(planH)}h</small></div><div class="s">${doneN} / ${todo.length} コマ完了</div></div>
-      </div>`}
-      <figure class="card side motto">
+    // 右側：チャートの画面と同じタイルの並び。左のバーの中身（過ごし方・試験まで・累計・最低限・メモ）も、押さずに見えるように出す
+    const pw = powerHtml(d, 'side', rp), pwBig = !!pw && (!!rp.lv || pw.includes('slp-form'));   // 低電力・休養の日と、睡眠を入れるときは横いっぱい
+    const left = diff(t, examD()), cumA = sumTo(actual, weekOf(t)), total = sumTo(target, N), goal = goalHtml(), note = range(w, 7);
+    const half = [
+      planH || doneH ? ['d-sum', `${ring(planH ? doneH / planH : 0)}<div><div class="k">${isT ? '今日' : 'この日'}の勉強</div><div class="v num">${fmtH(doneH)}<small>/${fmtH(planH)}h</small></div><div class="s">${doneN} / ${todo.length} コマ完了</div></div>`] : null,
+      pw && !pwBig ? ['', pw] : null,
+      ['d-exam', `<div><div class="k">試験まで</div><div class="v num">${left > 0 ? `${left}<small>日</small>` : left === 0 ? '今日' : '終了'}</div><div class="s">${mdw(examD())}${left > 0 ? ` · 始めてから${sinceP()}%` : ''}</div></div>`],
+      ['d-cum', `${ring(total ? cumA / total : 0)}<div><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s">計画全体の${pct(cumA, total)}%</div></div>`],
+    ].filter(Boolean);
+    const side = `${pwBig ? pw : ''}${nowCard}
+      ${half.map(([c, h], i) => { const w2 = i === half.length - 1 && half.length % 2 ? ' w2' : ''; return c ? `<section class="tile ${c}${w2}">${h}</section>` : h.replace('class="tile side slp', `class="tile side slp${w2}`); }).join('')}
+      ${goal ? `<section class="tile side d-goal w2">${goal}</section>` : ''}
+      ${note ? `<section class="tile side d-memo w2"><div class="k">${w === weekOf(t) ? '今週' : `第${w}週`}のメモ</div><p class="rl-p">${esc(note)}</p></section>` : ''}
+      <figure class="tile side motto w2">
         <blockquote lang="fr">Allez en avant, et la foi vous viendra.</blockquote>
         <figcaption>前へ進め。確信は後からついてくる。<span>― ダランベール</span></figcaption>
-      </figure>
-      ${!rp.lv && slpRec(ymd(d)).h && diff(t, d) <= 0 && ui.slpEdit !== ymd(d) ? `<button class="slp-fix" type="button" data-action="slp-edit" data-d="${ymd(d)}">睡眠の記録を直す</button>` : ''}`;
+      </figure>`;
 
     return `
       <div class="wk-area">

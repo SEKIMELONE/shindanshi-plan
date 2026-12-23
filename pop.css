@@ -134,8 +134,6 @@
 [data-design="pop"] .nowline { background: var(--accent); height: 2.5px; }
 [data-design="pop"] .nowline::before { background: var(--accent); border: 2px solid var(--ink); width: 12px; height: 12px; left: -6px; top: -5px; }
 
-[data-design="pop"] .now-card { box-shadow: inset 0 6px 0 var(--c, var(--sun)), var(--pop); }
-[data-design="pop"] .now-card:not(.idle) { box-shadow: inset 0 6px 0 var(--c, var(--sun)); }
 [data-design="pop"] .side .nm, [data-design="pop"] .side .big, [data-design="pop"] .side .mid b { font-weight: 900; }
 [data-design="pop"] .live { background: var(--accent); box-shadow: 0 0 0 1.5px var(--ink); }
 [data-design="pop"] .ring-bg { stroke: var(--surface-2); }
@@ -264,12 +262,6 @@
 [data-design="pop"] .es-grid button.on { background: var(--sun); color: #1d1b3a; box-shadow: inset 0 0 0 2px var(--ink); }
 [data-design="pop"] .es-grid button.main { box-shadow: inset 0 0 0 2px var(--ink); }
 [data-design="pop"] .es-sugg .es-chip { border-width: 1.5px; }
-[data-design="pop"] .day-side .card.side { border: 0; border-radius: 0; background: none; box-shadow: none; }
-[data-design="pop"] .day-side .card.side + .card.side { border-top: 2px dashed var(--border); }
-[data-design="pop"] .day-side .now-card:not(.idle) { box-shadow: inset 5px 0 0 var(--c); }
-[data-design="pop"] .day-side .card.side.motto { box-shadow: inset 4px 0 0 var(--accent); }
-[data-design="pop"] .day-side .card.side.slp { border: 2px solid var(--ink); border-radius: 14px; background: color-mix(in srgb, var(--now-soft) 55%, var(--surface)); }
-[data-design="pop"] .day-side .card.side.slp.rest { background: color-mix(in srgb, var(--good-soft) 55%, var(--surface)); }
 
 /* 全体の画面のタイル（v142） */
 [data-design="pop"] .tile { border: 2px solid var(--ink); box-shadow: var(--pop-sm); }
@@ -285,4 +277,12 @@
 [data-design="pop"] .gantt .lbl.cat { border-right: 0; }
 @media (hover: hover) { [data-design="pop"] .nav-all:hover:not(:active) { translate: -1px -2px; } }
 [data-design="pop"] .col.focusing .nowline { background: none; }
+[data-design="pop"] .col.focusing .nowline::after, [data-design="pop"] .ev .now-in { background: var(--accent); }
 [data-design="pop"] .cal.day .col.focusing .ev.study.is-now:not(.done) { border-color: var(--ink); box-shadow: 0 0 0 4px var(--bg), 0 16px 30px 2px rgba(20, 18, 50, .38), 0 5px 10px rgba(20, 18, 50, .24); }
+
+/* 1日の画面の右側のタイル（v148） */
+[data-design="pop"] .d-sum { background: color-mix(in srgb, var(--lime) 34%, var(--surface)); }
+[data-design="pop"] .d-cum { background: color-mix(in srgb, var(--sun) 34%, var(--surface)); }
+[data-design="pop"] .day-side .slp:not(.low):not(.ultra):not(.rest) { background: color-mix(in srgb, var(--sky) 30%, var(--surface)); }
+[data-design="pop"] .day-side .ring-fg { stroke: var(--ink); }
+[data-design="pop"] .day-side .slp-why, [data-design="pop"] .day-side .slp-bed { color: var(--ink); }
