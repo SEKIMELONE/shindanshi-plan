@@ -105,14 +105,14 @@
 [data-design="pop"] .bar.good > i { background: var(--lime); }
 [data-design="pop"] .bar.thin { height: 10px; }
 [data-design="pop"] .check i { border: 2px solid var(--ink); border-radius: 8px; }
-[data-design="pop"] .check[aria-pressed="true"] i, [data-design="pop"] .donebtn[aria-pressed="true"] .check i { background: var(--lime); border-color: var(--ink); }
-[data-design="pop"] .check[aria-pressed="true"] i::after, [data-design="pop"] .donebtn[aria-pressed="true"] .check i::after { border-color: #1d1b3a; }
+[data-design="pop"] .check[aria-pressed="true"] i { background: var(--lime); border-color: var(--ink); }
+[data-design="pop"] .check[aria-pressed="true"] i::after { border-color: #1d1b3a; }
 [data-design="pop"] .navbtn { color: var(--ink); font-weight: 900; }
 [data-design="pop"] .stat + .stat { border-left: 2px dashed var(--border); }
 [data-design="pop"] .stat .v, [data-design="pop"] .kpis .v { font-weight: 900; }
 
 /* ---------- カレンダー ---------- */
-[data-design="pop"] .dayhead .mid b, [data-design="pop"] .weekhead .mid b { font-weight: 900; }
+
 [data-design="pop"] .cal { --line: color-mix(in srgb, var(--ink) 11%, transparent); }
 [data-design="pop"] .cal-head, [data-design="pop"] .cal-allday { border-bottom: 2px solid var(--ink); }
 [data-design="pop"] .cal-weekbar { border-bottom: 1.5px solid var(--line); }
@@ -132,14 +132,11 @@
 [data-design="pop"] .ev.done::after { color: var(--good); font-weight: 900; }
 [data-design="pop"] .ev.is-now { z-index: 3; }
 [data-design="pop"] .ev.ghost { box-shadow: var(--pop); border: 2px solid var(--ink); }
-[data-design="pop"] .ev.draft { border: 2px solid var(--ink); box-shadow: var(--pop-sm); }
+[data-design="pop"] .ev.draft { background: var(--c); border: 2px solid var(--ink); box-shadow: var(--pop-sm); }
 [data-design="pop"] .ev.editing { opacity: .3; }
 [data-design="pop"] .nowline { background: var(--accent); height: 2.5px; }
 [data-design="pop"] .nowline::before { background: var(--accent); border: 2px solid var(--ink); width: 12px; height: 12px; left: -6px; top: -5px; }
-[data-design="pop"] .daystrip { background: color-mix(in srgb, var(--bg) 94%, transparent); }
-[data-design="pop"] .ds b { font-weight: 700; border: 2px solid transparent; }
-[data-design="pop"] .ds.today span, [data-design="pop"] .ds.today b { color: var(--accent); }
-[data-design="pop"] .ds.sel b { background: var(--accent); color: var(--accent-ink); border-color: var(--ink); box-shadow: var(--pop-sm); }
+
 [data-design="pop"] .now-card { box-shadow: inset 0 6px 0 var(--c, var(--sun)), var(--pop); }
 [data-design="pop"] .now-card:not(.idle) { box-shadow: inset 0 6px 0 var(--c, var(--sun)); }
 [data-design="pop"] .side .nm, [data-design="pop"] .side .big, [data-design="pop"] .side .mid b { font-weight: 900; }
@@ -149,20 +146,16 @@
 [data-design="pop"] .rg2, [data-design="pop"] .prev { border-top: 2px dashed var(--border); }
 
 /* ---------- 計画・時間割・全体 ---------- */
-[data-design="pop"] .ranges li, [data-design="pop"] .weeklist li button, [data-design="pop"] .tt-row, [data-design="pop"] .legend-grid { border-top-color: color-mix(in srgb, var(--ink) 14%, transparent); }
-[data-design="pop"] .weeklist li.cur button { background: color-mix(in srgb, var(--sun) 35%, var(--surface)); }
-[data-design="pop"] .weeklist li.cur .wn { color: var(--ink); }
-[data-design="pop"] .weeklist li.phase { background: color-mix(in srgb, var(--lavender) 22%, var(--surface)); color: var(--ink); }
+[data-design="pop"] .legend-grid { border-top-color: color-mix(in srgb, var(--ink) 14%, transparent); }
+
 @media (hover: hover) {
-  [data-design="pop"] .weeklist li button:hover, [data-design="pop"] .ranges li.editable:hover, [data-design="pop"] .tt-row.editable:hover { background: color-mix(in srgb, var(--sun) 45%, var(--surface)); }
+
 }
 [data-design="pop"] .chip { border: 2px solid var(--ink); color: var(--ink); font-weight: 700; box-shadow: var(--pop-sm); }
 [data-design="pop"] .chip[aria-pressed="true"] { background: var(--sun); color: #1d1b3a; border-color: var(--ink); }
 [data-design="pop"] .chip .cur { color: var(--accent); }
-[data-design="pop"] .tt-row .stripe { border-radius: 99px; box-shadow: 0 0 0 1px var(--ink); }
 [data-design="pop"] .gantt .bar-seg { box-shadow: inset 0 0 0 1.5px var(--ink); }
 [data-design="pop"] .gantt .lbl { border-right: 2px solid var(--ink); }
-[data-design="pop"] textarea.memo { border: 2px solid var(--ink); border-radius: 12px; }
 
 /* ---------- ダイアログ・入力 ---------- */
 [data-design="pop"] dialog { border: 2px solid var(--ink); border-radius: 24px; box-shadow: var(--pop-lg); }
@@ -170,7 +163,7 @@
 [data-design="pop"] #dlg-form h2 { font-weight: 900; }
 [data-design="pop"] .field > span { color: var(--ink); font-weight: 700; }
 [data-design="pop"] .field input, [data-design="pop"] .field textarea, [data-design="pop"] .field select { border: 2px solid var(--ink); border-radius: 8px; background: var(--surface); }
-[data-design="pop"] textarea.memo:focus, [data-design="pop"] .field input:focus, [data-design="pop"] .field textarea:focus, [data-design="pop"] .field select:focus { outline: 3px solid var(--sun); outline-offset: 0; border-color: var(--ink); }
+[data-design="pop"] .field input:focus, [data-design="pop"] .field textarea:focus, [data-design="pop"] .field select:focus { outline: 3px solid var(--sun); outline-offset: 0; border-color: var(--ink); }
 [data-design="pop"] .settings-group { border-top: 2px dashed var(--border); }
 [data-design="pop"] .settings-group h3 { color: var(--ink); font-weight: 900; }
 [data-design="pop"] .sticky-actions { border-color: var(--ink); border-width: 2px; }
@@ -261,7 +254,6 @@
 [data-design="pop"] .stock-btn { border: 2px solid var(--ink); border-radius: var(--radius); background: color-mix(in srgb, var(--sun) 30%, var(--surface)); }
 [data-design="pop"] .stock-btn.empty { background: var(--surface); border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
 [data-design="pop"] .stk-g ul { border: 2px solid var(--ink); border-left: 6px solid var(--c); }
-[data-design="pop"] .dayhdr .daystrip { background: none; }
 [data-design="pop"] .focus-veil.before { border-bottom: 2px dashed var(--ink); }
 [data-design="pop"] .focus-veil.after { border-top: 2px dashed var(--ink); }
 [data-design="pop"] .rl-box { border: 2px solid var(--ink); border-radius: var(--radius); box-shadow: var(--pop); }
@@ -269,3 +261,20 @@
 [data-design="pop"] .rl.open .rl-b { background: color-mix(in srgb, var(--sun) 60%, var(--surface)); }
 @media (min-width: 640px) { [data-design="pop"] .rl-tip::before { border-left: 2px solid var(--ink); border-bottom: 2px solid var(--ink); } }
 [data-design="pop"] .gear { color: var(--ink); }
+
+/* 予定の入力（v140） */
+@media (max-width: 639px) { [data-design="pop"] .evsheet .es-when :is(.es-date, .es-times input) { padding: 5px 4px; } }
+[data-design="pop"] .es-sec:empty { display: none; }
+[data-design="pop"] .es-wd button { border: 2px solid var(--ink); font-weight: 900; }
+[data-design="pop"] .es-wd button.on { background: var(--sun); border-color: var(--ink); color: #1d1b3a; }
+[data-design="pop"] .es-grid button.on { background: var(--sun); color: #1d1b3a; box-shadow: inset 0 0 0 2px var(--ink); }
+[data-design="pop"] .es-grid button.main { box-shadow: inset 0 0 0 2px var(--ink); }
+[data-design="pop"] .es-sugg .es-chip { border-width: 1.5px; }
+[data-design="pop"] .cal.day .dh.today:not(.sel) .dn { background: none; color: var(--accent); border-color: transparent; box-shadow: none; }
+[data-design="pop"] .dh.sel .dn { background: var(--accent); color: var(--accent-ink); border-color: var(--ink); box-shadow: var(--pop-sm); }
+[data-design="pop"] .day-side .card.side { border: 0; border-radius: 0; background: none; box-shadow: none; }
+[data-design="pop"] .day-side .card.side + .card.side { border-top: 2px dashed var(--border); }
+[data-design="pop"] .day-side .now-card:not(.idle) { box-shadow: inset 5px 0 0 var(--c); }
+[data-design="pop"] .day-side .card.side.motto { box-shadow: inset 4px 0 0 var(--accent); }
+[data-design="pop"] .day-side .card.side.slp { border: 2px solid var(--ink); border-radius: 14px; background: color-mix(in srgb, var(--now-soft) 55%, var(--surface)); }
+[data-design="pop"] .day-side .card.side.slp.rest { background: color-mix(in srgb, var(--good-soft) 55%, var(--surface)); }
