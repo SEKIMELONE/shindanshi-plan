@@ -275,7 +275,9 @@
 [data-design="pop"] .gantt .lbl.cat { border-right: 0; }
 @media (hover: hover) { [data-design="pop"] .nav-all:hover:not(:active) { translate: -1px -2px; } }
 [data-design="pop"] .col.focusing .nowline { background: none; }
-[data-design="pop"] .col.focusing .nowline::after, [data-design="pop"] .ev .now-in { background: var(--accent); }
+[data-design="pop"] .col.focusing .nowline::after, [data-design="pop"] .now-in::after { background: var(--sun); }
+[data-design="pop"] .now-in { --bw: 2px; }
+[data-design="pop"] .now-in::after { height: 2.5px; }
 [data-design="pop"] .cal.day .col.focusing .ev.study.is-now:not(.done) { border-color: var(--ink); box-shadow: 0 0 0 4px var(--bg), 0 16px 30px 2px rgba(20, 18, 50, .38), 0 5px 10px rgba(20, 18, 50, .24); }
 
 /* 1日の画面の右側のタイル（v148） */

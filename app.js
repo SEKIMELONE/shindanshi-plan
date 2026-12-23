@@ -167,6 +167,7 @@
     if (ui.tab === 'cal' && !ui.day && fitHour()) $view.innerHTML = f();   // 画面の高さに合わせて、1時間の高さを決め直す
     document.body.classList.toggle('on-day', ui.tab === 'cal' && !!ui.day);
     fitEvents();
+    moveNow();
     markStuck();
     placeTip();
     if (ui.tab === 'cal' && ui.scrollNow) {
@@ -401,7 +402,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v149';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v150';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -759,8 +760,8 @@
     if (mode === 'day') {
       const tk = read ? READ_ONLY : evTask(x), rng = x.p.type !== 'study' || off ? '' : read ? readRange(x) : evRange(x);
       inner = `${x.a == null ? '' : `<i class="tm num">${hm(x.a)}〜${hm(x.b)}</i>`}<b>${esc(evName(x))}</b>${tk ? `<span>${esc(tk)}</span>` : ''}${rng ? `<small>${esc(rng)}</small>` : ''}${offTag}`;
-      // コマの最中は、今の時刻の線をコマの中にも引く（文字の後ろを通す。上に重ねると、完了の取り消し線に見える）
-      if (isNow && movable && !x.done && x.a != null) inner += `<i class="now-in" style="top:${((new Date().getHours() * 60 + new Date().getMinutes() - x.a) / (x.b - x.a) * 100).toFixed(1)}%"></i>`;
+      // コマの最中は、過ぎた分を少し暗くして、その境目を今の時刻の線にする（高さは moveNow で外の線にそろえる）
+      if (isNow && movable && !x.done && x.a != null) inner += '<i class="now-in"></i>';
     }
     return `<button class="${cls}" style="${style}${x.c ? `;--c:${x.c}` : ''}" data-action="slot" data-u="${x.uid}" data-d="${x.key}"
       ${movable ? `data-movable="1" data-dur="${x.flex ? (x.u.dur || POMO) : x.a == null ? 0 : x.b - x.a}" data-allday="${x.a == null ? 1 : 0}"${x.flex ? ' data-flex="1"' : ''}` : ''} aria-label="${esc(label)}">${inner}</button>`;
@@ -769,10 +770,12 @@
   // ---------- 睡眠と休養（取り決め：claude/睡眠と休養の取り決め.md） ----------
   // 朝に睡眠時間だけ入れると、その日が 低電力／超低電力 かを決まりどおりに判定する。
   // 記録は1日1件、settings の「sleep_日付」に置く（知らない項目を消してしまう古い版でも、settings の中は残る。日ごとに分けて、端末どうしの記録もまとめられる）
-  //   h：睡眠時間（30分単位で切り捨て。4.5 は「5時間未満」）、sick：体調が悪い、hard：前日に代打などがあった、n：入れたときのその日のコマ数
+  //   h：睡眠時間（SLEEP_H の区切り。4.5 は「5時間未満」）、sick：体調が悪い、hard：前日に代打などがあった、n：入れたときのその日のコマ数
   const slpKey = k => `sleep_${k}`;
   const slpRec = k => S.settings[slpKey(k)] || {};
-  const SLEEP_H = [[4.5, '5未満'], [5, '5'], [5.5, '5.5'], [6, '6'], [6.5, '6.5'], [7, '7'], [7.5, '7.5'], [8, '8'], [8.5, '8.5'], [9, '9〜']];
+  // 判定が変わる境目（5・7・7時間半）だけで分ける。h には、その区切りのいちばん短い時間を入れる（前の30分きざみの記録も、同じ区切りに読み替えられる）
+  const SLEEP_H = [[4.5, '5時間未満', '〜5h'], [5, '7時間未満', '〜7h'], [7, '7時間半未満', '〜7.5h'], [7.5, '7時間半以上', '7.5h〜']];
+  const sleepOf = h => (h ? SLEEP_H.filter(([v], i) => !i || h >= v).pop() : null);
   const LEVEL = { rest: ['休養', '休養の日'], ultra: ['超低電力', '超低電力の日'], low: ['低電力', '低電力の日'] };
   // 電池の絵（残りの量で 低電力／超低電力 を分ける）と、月の絵（休養の日）
   const lvIcon = l => (l === 'rest'
@@ -874,13 +877,12 @@
     // 休養の日は判定がいらないので、入力はたたんでおく
     const open = n <= 0 && (ui.slpEdit === k || (n === 0 && none && lv !== 'rest'));
     const form = !open ? '' : `<div class="slp-form">
-        <div class="slp-q first">当てはまれば、先に押す</div>
         <div class="slp-t" role="group" aria-label="当てはまるもの">${btn('slp-t', '体調が悪い', ` data-k="sick" aria-pressed="${!!r.sick}"`)}${btn('slp-t', `${n === 0 ? '昨日' : '前の日'}に代打・模試監督などがあった`, ` data-k="hard" aria-pressed="${!!r.hard}"`)}</div>
-        <div class="slp-q">何時間寝た？<small>端数は切り捨て（7時間20分なら7）</small></div>
-        <div class="slp-h num" role="group" aria-label="睡眠時間">${SLEEP_H.map(([v, t]) => btn('slp-h', t, ` data-v="${v}" aria-pressed="${r.h === v}"`)).join('')}</div>
+        <div class="slp-q">何時間寝た？</div>
+        <div class="slp-h num" role="group" aria-label="睡眠時間">${SLEEP_H.map(([v, t]) => btn('slp-h', t, ` data-v="${v}" aria-pressed="${!!r.h && sleepOf(r.h)[0] === v}"`)).join('')}</div>
       </div>`;
-    const hTxt = !r.h ? '' : r.h < 5 ? '睡眠5時間未満' : `睡眠${r.h}時間${r.h >= 9 ? '以上' : ''}`;
-    const why = lv === 'rest' || !lv ? [] : lowWhy(d).why.map(x => (x === '睡眠7時間未満' ? `${hTxt}（7時間未満）` : x));
+    const hTxt = r.h ? `睡眠${sleepOf(r.h)[1]}` : '';
+    const why = lv === 'rest' || !lv ? [] : lowWhy(d).why;
     const sub = [...why, ...(hTxt && !why.some(x => /^睡眠/.test(x)) ? [hTxt] : [])].join('・');
     const row = (cls, name, inner, note = '') => (inner ? `<div class="${cls}"><dt>${name}</dt><dd>${inner}${note ? `<small>${note}</small>` : ''}</dd></div>` : '');
     const notes = l => { const t = l.filter(Boolean); return t.length ? `<ul class="slp-notes">${t.map(x => `<li>${x}</li>`).join('')}</ul>` : ''; };
@@ -967,7 +969,7 @@
         <button class="rl-b" type="button" data-action="tip" aria-label="${name}" aria-expanded="${!!(ui.tip && ui.tip.k === k)}">${ic}<span class="num">${label}</span></button>
         <div class="rl-tip" role="group" aria-label="${name}"><div class="rl-box">${body}${/data-action/.test(body) ? '<p class="rl-hint">アイコンを押すと、出したまま操作できます</p>' : ''}</div></div></div>`);
     return `<div class="rail">
-      ${item('slp', ask ? '今日の睡眠（まだ入れていない）' : `${isT ? '今日' : mdw(sd)}の過ごし方`, lv ? lvIcon(lv) : railIc('moon'), lv ? { low: '低電力', ultra: '超低電力', rest: '休養' }[lv] : r.h ? `${r.h}h` : '睡眠', `<div class="slp ${lv || ''}">${powerHtml(sd, 'tip')}</div>`, `${lv ? ` lv-${lv}` : ''}${ask ? ' ask' : ''}`)}
+      ${item('slp', ask ? '今日の睡眠（まだ入れていない）' : `${isT ? '今日' : mdw(sd)}の過ごし方`, lv ? lvIcon(lv) : railIc('moon'), lv ? { low: '低電力', ultra: '超低電力', rest: '休養' }[lv] : r.h ? sleepOf(r.h)[2] : '睡眠', `<div class="slp ${lv || ''}">${powerHtml(sd, 'tip')}</div>`, `${lv ? ` lv-${lv}` : ''}${ask ? ' ask' : ''}`)}
       ${item('exam', '試験まで', railIc('exam'), left > 0 ? `${left}日` : left === 0 ? '今日' : '終了', `<div class="stat"><div class="k">試験まで</div><div class="v">${exam}</div>
         <div class="s">${left > 0 ? `${mdw(examD())} · あと約${Math.round(left / 7)}週` : `${md(examD())}・${md(addDays(examD(), 1))}`}</div>${left > 0 ? `<div class="s since">始めてから<b>${sinceP()}%</b></div>` : ''}</div>${ew ? `<p class="rl-p"><b>この週は1次試験</b>　${mdw(examD())}・${mdw(addDays(examD(), 1))}</p>` : ''}`, ew ? ' hot' : '')}
       ${item('total', '累計の勉強時間', railIc('total'), `${pct(cumA, total)}%`, `<div class="stat"><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s since">計画全体の<b>${pct(cumA, total)}%</b></div></div>`)}
@@ -1260,8 +1262,17 @@
       </div>${selBar()}`;
   }
 
+  // 今の時刻の線を、いまの時刻まで動かす（描き直さなくても進む）
+  function moveNow() {
+    const el = $view.querySelector('.cal-body .nowline');
+    if (!el) return;
+    const n = new Date(), y = (n.getHours() * 60 + n.getMinutes() - MIN_H * 60) / 60 * hpx;
+    el.style.top = `${y.toFixed(1)}px`;
+    $view.querySelectorAll('.now-in').forEach(i => i.style.setProperty('--y', `${(y - parseFloat(i.parentElement.style.top)).toFixed(1)}px`));
+  }
   // 残り時間と時計を1秒ごとに進める（画面全体は描き直さない）
   setInterval(() => {
+    if (!document.hidden && ui.tab === 'cal' && !drag) moveNow();
     if (document.hidden || ui.tab !== 'cal' || !ui.day) return;
     const now = Date.now();
     let expired = false;
