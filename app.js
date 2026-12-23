@@ -159,17 +159,20 @@
     const f = { cal: () => (ui.day ? renderDay() : renderCal()), week: renderWeek, timetable: renderTimetable, overview: renderOverview }[ui.tab];
     $view.classList.toggle('wide', ui.tab === 'cal');
     $view.innerHTML = f();
+    if (ui.tab === 'cal' && !ui.day && fitHour()) $view.innerHTML = f();   // 画面の高さに合わせて、1時間の高さを決め直す
     document.body.classList.toggle('on-day', ui.tab === 'cal' && !!ui.day);   // 1日の画面：見出しを上に残す（右上の設定ボタンも）
     fitEvents();
     markStuck();
     if (ui.tab === 'cal' && ui.scrollNow) {
-      // カレンダーを開いたら、今の時刻（なければ朝7時）が見える位置まで動かす
       ui.scrollNow = false;
-      const el = $view.querySelector('.day-main .nowline, .cal-body .nowline'), body = $view.querySelector('.cal-body');
-      const head = $view.querySelector('.cal-sticky, .dayhdr'), pin = $view.querySelector('.wk-pin');
-      const headH = (head ? head.offsetHeight : 0) + (pin ? pin.offsetHeight : 0);
-      if (el) scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - innerHeight * 0.3));
-      else if (body) scrollTo(0, Math.max(0, body.getBoundingClientRect().top + scrollY + (START_H - MIN_H) * hpx - headH - 8));
+      const el = $view.querySelector('.day-main .nowline, .cal-body .nowline'), wk = $view.querySelector('.wk-area');
+      const y = e => e.getBoundingClientRect().top + scrollY;
+      if (wk) {   // 週：カレンダー全体が見える位置。画面が低くて今の時刻が下にはみ出すときだけ、今の時刻まで動かす
+        const top = y(wk), seen = innerHeight - TABS_H - 24;
+        scrollTo(0, el && y(el) - top > seen ? y(el) - innerHeight * 0.6 : top);
+      } else {    // 1日：今の時刻が見える位置。今日でなければ朝6時から
+        scrollTo(0, el ? Math.max(0, y(el) - innerHeight * 0.3) : 0);
+      }
     }
     gcalSchedule();
     if (typeof placeSheet === 'function' && $sheet.open) placeSheet();
@@ -180,6 +183,29 @@
     }
   }
 
+  // 週の画面：「貯めたコマ」から下の6時〜24時が、下のタブの上までに収まる1時間の高さにする。変わったら true
+  const TABS_H = 58;
+  let viewW = 0, viewH = 0;
+  function readView() {   // スマホのアドレスバーの出入りくらいの高さの変化では、大きさを変えない
+    if (innerWidth === viewW && Math.abs(innerHeight - viewH) <= 100) return false;
+    viewW = innerWidth; viewH = innerHeight;
+    return true;
+  }
+  function fitHour() {
+    readView();
+    const h = q => { const e = $view.querySelector(q); return e ? e.offsetHeight : 0; };
+    if (!$view.clientWidth) return false;
+    const used = h('.wk-pin') + 6 + h('.cal-sticky') + Math.min(70, h('.cal-allday')) + TABS_H + 10;
+    const px = Math.max(HOUR_MIN, Math.min(HOUR_MAX, Math.floor((viewH - used) / (MAX_H - MIN_H) * 2) / 2));
+    if (px === HOUR_PX) return false;
+    HOUR_PX = px;
+    return true;
+  }
+  let viewTimer = 0;
+  addEventListener('resize', () => { clearTimeout(viewTimer); viewTimer = setTimeout(() => {
+    if (ui.tab === 'cal' && !ui.day && !drag && !rz && !$sheet.open && readView() && fitHour()) render();
+  }, 200); });
+
   // 短いコマは1行にして上下の真ん中に置く。それでも入らない文字は出さない
   function fitEvents() {
     if (!$view.clientWidth) return;
@@ -187,6 +213,7 @@
     if (hdr) document.documentElement.style.setProperty('--dayhdr-h', `${hdr.offsetHeight}px`);
     const pin = $view.querySelector('.wk-pin');   // 週の画面で上に残す「貯めたコマ」の高さ（カレンダーの見出しをその下に止める）
     if (pin) document.documentElement.style.setProperty('--wkpin-h', `${pin.offsetHeight}px`);   // 画面が隠れていて幅が0のときは測れないので、見えてからやり直す
+    $view.classList.add('measuring');   // 長さを変える取っ手は枠から2pxはみ出すので、測る間は外す（はみ出しと数えると、名前がいつも1行に縮む）
     $view.querySelectorAll('.cal-body .col .ev:not(.ghost):not(.draft)').forEach(el => {
       el.classList.remove('fit-1', 'fit-0', 'fit-notm', 'fit-clip');
       el.querySelectorAll('.clip-hide').forEach(x => x.classList.remove('clip-hide'));
@@ -237,6 +264,7 @@
       if (over() && el.querySelector('.tm')) el.classList.add('fit-notm');   // 時刻を消せば教科が入るなら、時刻のほうを消す
       if (!b || b.offsetHeight > el.clientHeight + 1) el.classList.replace('fit-1', 'fit-0');   // 名前が長いだけなら「…」で切って出す。1行も入らない高さのときだけ消す
     });
+    $view.classList.remove('measuring');
   }
   // 週の画面：カレンダーの見出しが上に止まっている間は、カードの上の線が流れて消えるので見出しに線を引く
   function markStuck() {
@@ -252,15 +280,15 @@
 
   // ---------- カレンダー（メイン画面） ----------
   const SHORT = { '財務・会計': '財務', '経済学': '経済', '企業経営理論': '企業', '運営管理': '運営', '経営情報システム': '情報', '経営法務': '法務', '中小企業経営・政策': '中小' };
-  const HOUR_PX = 52;                   // 週表示の1時間の高さ
-  const DAY_HPX = 96;                   // 日表示の1時間の高さ（10分＝16px）
+  let HOUR_PX = 40;                     // 週表示の1時間の高さ。6時〜24時が1画面に収まるように fitHour が決める
+  const HOUR_MIN = 34, HOUR_MAX = 52;   // これより縮めるとコマの名前が読めない／これより広げても見やすくならない
+  const DAY_HPX = 64;                   // 日表示の1時間の高さ（15分＝16px）
   let hpx = HOUR_PX;                    // いま表示中の画面の1時間の高さ（ドラッグで使う）
   const snap = () => (ui.day ? 5 : 10);  // 移動は10分刻み（大学の時限が10分単位なので）。1日の拡大表示では5分刻み
   const TIMED = SLOTS.filter(s => s.a != null);
-  const MIN_H = 0;                      // 夜中の予定も置けるように0時から表示（開いたときは朝の位置まで動かす）
-  const START_H = 7;                    // 開いたときに上に来る時刻
+  const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v128';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v129';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -609,10 +637,10 @@
     const movable = x.p.type === 'study';
     const off = !!(ui.skip && ui.skip.has(`${x.key}|${x.uid}`));   // 休養・低電力の日で、やらなくてよいコマ
     const read = !!(ui.read && ui.read.has(`${x.key}|${x.uid}`));   // 低電力の日にやるコマ（中身は「解説を読むだけ」に置きかえて出す）
-    const cls = ['ev', x.p.type, x.done ? 'done' : '', isNow ? 'is-now' : '', x.moved ? 'moved' : '', off ? 'rest-off' : '', mode === 'week' && x.a != null && x.b - x.a <= 15 ? 'tiny' : '', ui.sel.has(`${x.key}|${x.uid}`) ? 'picked' : ''].join(' ');
+    const cls = ['ev', x.p.type, x.done ? 'done' : '', isNow ? 'is-now' : '', x.moved ? 'moved' : '', off ? 'rest-off' : '', x.a != null && x.b - x.a <= 15 ? 'tiny' : x.a != null && x.b - x.a <= 30 ? 'short' : '', ui.sel.has(`${x.key}|${x.uid}`) ? 'picked' : ''].join(' ');
     const when = x.a == null ? '' : ` ${hm(x.a)}〜${hm(x.b)}`;
     const label = `${mdw(x.shown)}${when} ${x.short}${x.task ? ` ${x.task}` : ''}${x.done ? '（完了）' : ''}${off ? '（この日はやらなくてよい）' : ''}${x.moved ? '（移動済み）' : ''}`;
-    const offTag = off ? '<em class="off-tag">休み</em>' : '';
+    const offTag = off && !(mode === 'week' && x.lanes > 1) ? '<em class="off-tag">休み</em>' : '';
     const wkTask = read ? READ_ONLY : x.task;
     let inner = `<b>${esc(x.short)}</b>${wkTask && mode === 'week' ? `<span>${esc(wkTask)}</span>` : ''}${offTag}`;
     if (mode === 'day') {
@@ -828,11 +856,9 @@
     extEnsure(days);
     const rps = days.map((d, k) => restPlan(d, evs.filter(x => x.col === k && x.p.type === 'study')));
     ui.skip = new Set(rps.flatMap(p => [...p.skip])); ui.read = new Set(rps.flatMap(p => [...p.read]));
-    const anyLv = rps.some(p => p.lv);
-    const dayH = days.map((_, k) => evs.filter(x => x.col === k && x.done).reduce((h, x) => h + x.hours, 0));
 
     const head = days.map((d, k) =>
-      `<button class="dh${k === todayCol ? ' today' : ''}" data-action="openday" data-d="${ymd(d)}" aria-label="${mdw(d)}の予定を開く"><span class="dw">${DAYS[d.getDay()]}</span><span class="dn num">${d.getDate()}</span>${anyLv ? `<span class="lvrow">${levelMark(d)}</span>` : ''}<span class="dhrs num">${dayH[k] > 0 ? `${fmtH(dayH[k])}h` : ''}</span></button>`).join('');
+      `<button class="dh${k === todayCol ? ' today' : ''}" data-action="openday" data-d="${ymd(d)}" aria-label="${mdw(d)}${levelOf(d) ? `（${LEVEL[levelOf(d)][0]}）` : ''}の予定を開く"><span class="dw">${DAYS[d.getDay()]}</span><span class="dd"><span class="dn num">${d.getDate()}</span>${levelMark(d)}</span></button>`).join('');
 
     // 終日の段：多い日は AD_LIMIT 件だけ出し、残りは「＋N」にたたむ。押すと全部の日がひらく（プルダウン）
     const AD_LIMIT = 3;
@@ -858,7 +884,7 @@
       const html = mine.map(x => {
         const top = (x.a - MIN_H * 60) / 60 * HOUR_PX, hgt = (x.b - x.a) / 60 * HOUR_PX;
         const lw = 100 / x.lanes;
-        const pos = `top:${top.toFixed(1)}px;height:${(hgt - 2).toFixed(1)}px;left:calc(${(x.lane * lw).toFixed(3)}% + 2px);width:calc(${lw.toFixed(3)}% - 5px)`;
+        const pos = `top:${top.toFixed(1)}px;height:${Math.max(12, hgt - 1.5).toFixed(1)}px;left:calc(${(x.lane * lw).toFixed(3)}% + 2px);width:calc(${lw.toFixed(3)}% - 5px)`;
         return x.ext ? extHtml(x, pos, 'week') : evHtml(x, pos, k === todayCol && nowMin >= x.a && nowMin < x.b);
       }).join('');
       const line = k === todayCol && nowMin >= MIN_H * 60 && nowMin <= MAX_H * 60
@@ -997,14 +1023,13 @@
     const doneH = study.filter(x => x.done).reduce((h, x) => h + x.hours, 0);
     const planH = todo.reduce((h, x) => h + x.hours, 0) + (rp.lv ? study.filter(x => x.done && isDaily(x)).reduce((h, x) => h + x.hours, 0) : 0);
     const doneN = todo.filter(x => x.done).length;
-    const anyLv = days.some(x => levelOf(x));
     const isRead = x => rp.read.has(`${x.key}|${x.uid}`), tkOf = x => (isRead(x) ? READ_ONLY : evTask(x));
 
     const strip = days.map((x, k) => {
       const h = all.filter(e => e.col === k && e.done).reduce((n, e) => n + e.hours, 0);
       // 表示中の日をもう一度押すと、週の表示に戻る
-      return `<button class="ds${k === col ? ' sel' : ''}${diff(t, x) === 0 ? ' today' : ''}" data-action="${k === col ? 'dayback' : 'dayjump'}" data-d="${ymd(x)}" aria-label="${mdw(x)}"${k === col ? ' aria-current="date"' : ''}>
-        <span>${DAYS[x.getDay()]}</span><b class="num">${x.getDate()}</b>${anyLv ? `<span class="lvrow">${levelMark(x)}</span>` : ''}<i>${h > 0 ? '●' : ''}</i></button>`;
+      return `<button class="ds${k === col ? ' sel' : ''}${diff(t, x) === 0 ? ' today' : ''}" data-action="${k === col ? 'dayback' : 'dayjump'}" data-d="${ymd(x)}" aria-label="${mdw(x)}${levelOf(x) ? `（${LEVEL[levelOf(x)][0]}）` : ''}"${k === col ? ' aria-current="date"' : ''}>
+        <span>${DAYS[x.getDay()]}</span><div class="dd"><b class="num">${x.getDate()}</b>${levelMark(x)}</div><i>${h > 0 ? '●' : ''}</i></button>`;
     }).join('');
 
     // 今日、勉強のコマ（25分）の最中だけ、そのコマと重なる予定だけ出し、前後の予定（同じひと続きの診断士のコマも）は隠す。
@@ -1413,7 +1438,7 @@
 
   // 「睡眠」「睡眠（7:00起床）」という予定は、アプリには出さない（本人の希望。Googleカレンダーには残る）
   const SLEEP_EV = /^睡眠\s*([（(].*)?$/;
-  // 表示用に、日ごと・時刻（分）に切り分ける。8時より前に終わる予定などは出さない
+  // 表示用に、日ごと・時刻（分）に切り分ける。6時より前に終わる予定などは出さない
   function extEvents(days) {
     if (!extOn()) return [];
     const key = ymd(days[0]), c = extCache[key];
