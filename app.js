@@ -402,7 +402,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v150';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v151';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -518,16 +518,14 @@
     const subjName = isMeta(p.subj) && idxs.length ? idxs.map(i => SUBJ[i]).join('・') : p.subj;
     // コマの短い名前は1科目だけ（過去問のコマは、範囲の科目を並べず「過去問」）
     const short = p.type === 'lecture' ? p.task : p.subj && p.subj.startsWith('過去問') ? '過去問' : idxs.length ? idxs.map(i => SHORT[SUBJ[i]]).join('・') : (p.subj || p.task);
-    const task = p.type === 'study' && !p.task.startsWith(subjName) ? p.task : '';
     const c = p.type === 'study' ? (idxs.length ? color(SUBJ[idxs[0]]) : color(OTHER)) : '';
     const key = ymd(date);
     const mv = getMove(key, u);
     const hidden = !!(mv && (mv.stock || mv.drop));
     const carry = !!(mv && mv.carry), flex = !!u.flex || carry;
     const a = flex ? (mv && mv.a != null ? mv.a : null) : (u.a0 == null ? null : (mv && mv.a != null ? mv.a : u.a0));
-    const mark = u.extra ? '（追加）' : u.k != null ? '①②③④'[u.k] : '';   // 持ち越しかどうかは見た目で区別しない（コマの画面にだけ書く）
     return {
-      s, u, uid: u.uid, w, date, key, text, p, idxs, subjName, short: short + mark, task, c, flex, carry, hidden, stock: !!(mv && mv.stock),
+      s, u, uid: u.uid, w, date, key, text, p, idxs, subjName, short, c, flex, carry, hidden, stock: !!(mv && mv.stock),
       // 分ける前に90分ごと記録したものは、実際にやった90分のまま数える（3つで1.5h）
       hours: u.k != null && !(S.checks[key] || {})[u.uid] && (S.checks[key] || {})[s.i] ? s.hours / u.n : u.hours,
       done: isDone(key, u),
@@ -670,10 +668,10 @@
     ui.stockOpen ||= new Set();
     const rows = groups.map(g => `<details class="stk-g" style="--c:${color(g.name)}" data-g="${esc(g.name)}"${ui.stockOpen.has(g.name) ? ' open' : ''}>
         <summary><span class="dot" style="background:${color(g.name)}"></span>${esc(g.name)}${(slv === 'low' || slv === 'ultra') && blocked(g.name) ? `<em class="lv ${slv}">休み</em>` : slv === 'low' && g.name === ECO_SUBJ ? '<em class="lv one">1コマまで</em>' : ''}<small class="num">${g.items.length}コマ・${fmtH(g.items.reduce((a, x) => a + x.hours, 0))}h</small></summary>
-        <ul>${g.items.map(x => { const mk = moveKey(x.key, x.uid), tk = evTask(x);
-          return `<li><div class="stk-tx"><b>${esc(tk || evName(x))}${x.u.k != null ? ` ${'①②③④'[x.u.k]}` : x.u.extra ? '（追加）' : ''}</b><small>元は ${mdw(x.date)}・${fmtGain(x.hours)}</small></div>
+        <ul>${g.items.map(x => { const mk = moveKey(x.key, x.uid);
+          return `<li><div class="stk-tx"><b>${mdw(x.date)}</b><small>${fmtGain(x.hours)}</small></div>
             <button class="btn small primary" type="button" data-dlg="put:${esc(mk)}"${ui.stockDay ? '' : ' disabled'}>入れる</button>
-            <button class="btn ghost small stk-x" type="button" data-dlg="drop:${esc(mk)}" aria-label="${esc(tk || evName(x))}を消す">✕</button></li>`; }).join('')}</ul>
+            <button class="btn ghost small stk-x" type="button" data-dlg="drop:${esc(mk)}" aria-label="${mdw(x.date)}の${esc(evName(x))}を消す">✕</button></li>`; }).join('')}</ul>
         <div class="btns stk-gx"><button class="btn ghost small" type="button" data-dlg="dropg:${esc(g.name)}">${esc(g.name)}の${g.items.length}コマをまとめて消す</button></div></details>`).join('');
     const html = `<h2 class="sticky-head">貯めたコマ<small class="num">${list.length}コマ・${fmtH(sum)}h</small><button class="btn ghost small" data-dlg="cancel" type="button" aria-label="閉じる">✕</button></h2>
       <p class="small muted">その週に終わらなかったコマは、日曜の夜（月曜0時）に自動でここへ入ります。今週の中からやる日を選んで「入れる」を押すと、その日の「終日」の段に入ります（あとは好きな時間へドラッグ）。</p>
@@ -741,8 +739,8 @@
     if (group.length) flush();
   }
 
-  const evName = x => (x.p.type === 'lecture' ? x.p.task : (x.subjName || x.p.task));
-  const evTask = x => (x.p.type === 'lecture' ? '講義' : (x.task || (x.text !== evName(x) ? x.text : '')));
+  // コマに出すのは科目名だけ。コマごとの中身（新しい範囲・解き直しなど）と番号は、守れないのでやめた（2026-12-23）。何をやるかは「今週の範囲」を見てその場で決める
+  const evName = x => (x.p.type === 'lecture' ? x.p.task : /^過去問/.test(x.p.subj || '') ? (x.idxs.length === 1 ? `過去問（${x.subjName}）` : '過去問') : (x.subjName || x.p.task));
   const evRange = x => x.idxs.map(j => range(x.w, j)).filter(Boolean).join(' / ');
   const readRange = x => { const r = evRange(x); return /[△×]|解き直/.test(r) ? '' : r; };   // 低電力の日は、解き直しの範囲を出さない
 
@@ -750,16 +748,13 @@
   function evHtml(x, style, isNow, mode = 'week') {
     const movable = x.p.type === 'study';
     const off = !!(ui.skip && ui.skip.has(`${x.key}|${x.uid}`));   // 休養・低電力の日で、やらなくてよいコマ
-    const read = !!(ui.read && ui.read.has(`${x.key}|${x.uid}`));   // 低電力の日にやるコマ（中身は「解説を読むだけ」に置きかえて出す）
     const cls = ['ev', x.p.type, x.done ? 'done' : '', isNow ? 'is-now' : '', x.moved ? 'moved' : '', off ? 'rest-off' : '', x.a != null && x.b - x.a <= 15 ? 'tiny' : x.a != null && x.b - x.a <= 30 ? 'short' : '', ui.sel.has(`${x.key}|${x.uid}`) ? 'picked' : ''].join(' ');
     const when = x.a == null ? '' : ` ${hm(x.a)}〜${hm(x.b)}`;
-    const label = `${mdw(x.shown)}${when} ${x.short}${x.task ? ` ${x.task}` : ''}${x.done ? '（完了）' : ''}${off ? '（この日はやらなくてよい）' : ''}${x.moved ? '（移動済み）' : ''}`;
+    const label = `${mdw(x.shown)}${when} ${x.short}${x.done ? '（完了）' : ''}${off ? '（この日はやらなくてよい）' : ''}${x.moved ? '（移動済み）' : ''}`;
     const offTag = off && !(mode === 'week' && x.lanes > 1) ? '<em class="off-tag">休み</em>' : '';
-    const wkTask = read ? READ_ONLY : x.task;
-    let inner = `<b>${esc(x.short)}</b>${wkTask && mode === 'week' ? `<span>${esc(wkTask)}</span>` : ''}${offTag}`;
+    let inner = `<b>${esc(x.short)}</b>${offTag}`;
     if (mode === 'day') {
-      const tk = read ? READ_ONLY : evTask(x), rng = x.p.type !== 'study' || off ? '' : read ? readRange(x) : evRange(x);
-      inner = `${x.a == null ? '' : `<i class="tm num">${hm(x.a)}〜${hm(x.b)}</i>`}<b>${esc(evName(x))}</b>${tk ? `<span>${esc(tk)}</span>` : ''}${rng ? `<small>${esc(rng)}</small>` : ''}${offTag}`;
+      inner = `${x.a == null ? '' : `<i class="tm num">${hm(x.a)}〜${hm(x.b)}</i>`}<b>${esc(evName(x))}</b>${x.p.type === 'lecture' ? '<span>講義</span>' : ''}${offTag}`;
       // コマの最中は、過ぎた分を少し暗くして、その境目を今の時刻の線にする（高さは moveNow で外の線にそろえる）
       if (isNow && movable && !x.done && x.a != null) inner += '<i class="now-in"></i>';
     }
@@ -865,7 +860,7 @@
   // 同じ科目のコマをまとめた札（企業×3 など）
   const subjChips = l => {
     const g = new Map();
-    l.forEach(x => { const nm = x.short.replace(/[①②③④]|（追加）/g, ''); const o = g.get(nm) || { n: 0, c: x.c }; o.n++; g.set(nm, o); });
+    l.forEach(x => { const nm = x.short; const o = g.get(nm) || { n: 0, c: x.c }; o.n++; g.set(nm, o); });
     return [...g].map(([nm, o]) => `<span class="sc" style="--c:${o.c || 'var(--faint)'}">${esc(nm)}<b class="num">×${o.n}</b></span>`).join('');
   };
   // 睡眠の入力と、その日の過ごし方。mode：'side'＝1日の画面の右側、'tip'＝左のバーの吹き出し
@@ -992,7 +987,7 @@
     const exts = extEvents(days);
     extEnsure(days);
     const rps = days.map((d, k) => restPlan(d, evs.filter(x => x.col === k && x.p.type === 'study')));
-    ui.skip = new Set(rps.flatMap(p => [...p.skip])); ui.read = new Set(rps.flatMap(p => [...p.read]));
+    ui.skip = new Set(rps.flatMap(p => [...p.skip]));
 
     const head = days.map((d, k) =>
       `<button class="dh${k === todayCol ? ' today' : ''}" data-action="openday" data-d="${ymd(d)}" aria-label="${mdw(d)}${levelOf(d) ? `（${LEVEL[levelOf(d)][0]}）` : ''}の予定を開く">${dhBody(d, true)}</button>`).join('');
@@ -1076,17 +1071,17 @@
     if (!x) return;
     const s = x.s, study = x.p.type === 'study';
     const rng = x.idxs.map(j => [j, range(x.w, j)]).filter(([, r]) => r);
-    const title = x.p.type === 'lecture' ? x.p.task : (x.subjName || x.p.task);
+    const title = evName(x);
     const when = x.a == null ? (s.day === '毎日' ? '毎日' : x.flex ? '時間未定（25分）' : esc(s.time)) : `${hm(x.a)}〜${hm(x.b)}`;
     const orig = u.flex ? `${mdw(x.date)}（時間未定）` : `${mdw(x.date)} ${s.day === '毎日' ? '' : esc(s.period)}${u.a0 == null ? '' : `（${hm(u.a0)}〜${hm(u.a0 + u.dur)}）`}`;
     const rp = study ? restPlan(x.shown) : null, rid = `${x.key}|${x.uid}`;
     const lvNote = rp && rp.skip.has(rid) ? `<p class="lv-note ${rp.lv}">${lvIcon(rp.lv)}<span>${LEVEL[rp.lv][1]}なので、このコマは休み</span></p>`
-      : rp && rp.read.has(rid) ? `<p class="lv-note low">${lvIcon('low')}<span>低電力の日なので、${READ_ONLY}</span></p>` : '';
+      : rp && rp.read.has(rid) ? `<p class="lv-note low">${lvIcon('low')}<span>低電力の日にやるコマ</span></p>` : '';
     openDlg(`<h2>${esc(title)}</h2>
       <p class="small muted">${mdw(x.shown)} · ${when}${x.done ? ' · <span class="pill good">✓ 完了</span>' : ''}</p>
       ${x.moved ? `<p class="small faint">${x.carry ? '貯めたコマから入れたもの' : '移動済み'}。元は ${orig}</p>` : ''}
       ${lvNote}
-      <p>${x.p.type === 'lecture' ? '<span class="muted">講義（参考として表示）</span>' : esc(x.text)}${u.k != null ? `<br><span class="small faint">90分のコマの ${u.k + 1}/${u.n} つ目（25分。終わったら5分休憩）</span>` : ''}${x.flex && x.a == null ? '<br><span class="small faint">空いている時間にドラッグして置いてください</span>' : ''}</p>
+      ${x.p.type === 'lecture' ? '<p class="muted">講義（参考として表示）</p>' : x.flex && x.a == null ? '<p class="small faint">空いている時間にドラッグして置いてください</p>' : ''}
       ${rng.length ? `<div class="field"><span>この週の範囲</span>${rng.map(([j, r]) => `<div class="rg"><span class="dot" style="background:${color(SUBJ[j])}"></span><span>${rng.length > 1 ? `<b>${esc(SUBJ[j])}</b>　` : ''}${esc(r)}</span></div>`).join('')}</div>` : ''}
       <div class="dlg-actions">
         ${x.moved && !x.carry ? '<button class="btn ghost" data-dlg="unmove" type="button">元の時間に戻す</button>' : ''}
@@ -1138,13 +1133,13 @@
     ui.adOrder = allday.filter(x => x.p.type === 'study').map(x => `${x.key}|${x.uid}`);
     const study = evs.filter(x => x.p.type === 'study');
     const rp = restPlan(d, study), offS = x => rp.skip.has(`${x.key}|${x.uid}`);
-    ui.skip = rp.skip; ui.read = rp.read;
+    ui.skip = rp.skip;
     // 休養・低電力の日は、やるコマだけで数える。15分の財務1問は、低電力・超低電力の日のコマ数に入れない（やった時間には入れる）
     const todo = study.filter(x => !offS(x) && !(rp.lv && isDaily(x)));
     const doneH = study.filter(x => x.done).reduce((h, x) => h + x.hours, 0);
     const planH = todo.reduce((h, x) => h + x.hours, 0) + (rp.lv ? study.filter(x => x.done && isDaily(x)).reduce((h, x) => h + x.hours, 0) : 0);
     const doneN = todo.filter(x => x.done).length;
-    const isRead = x => rp.read.has(`${x.key}|${x.uid}`), tkOf = x => (isRead(x) ? READ_ONLY : evTask(x));
+    const isRead = x => rp.read.has(`${x.key}|${x.uid}`);
 
     // 曜日の列は、週の画面と同じ場所に同じ形で出す。表示中の日をもう一度押すと、週の表示に戻る
     const head = days.map((x, k) =>
@@ -1196,7 +1191,7 @@
             : `<button class="btn primary small" data-action="quickdone" data-u="${cur.uid}" data-d="${cur.key}">終わった（＋${fmtGain(cur.hours)}）</button>`;
         nowCard = `<div class="tile side now-card w2" style="--c:${cur.c || 'var(--faint)'}">
           <div class="k"><span><span class="live"></span>${cur.p.type === 'lecture' ? '講義中' : 'いまのコマ'}</span><span class="clock num" data-clock>${clock()}</span></div>
-          <div class="nm">${esc(evName(cur))}</div><div class="tk">${esc(tkOf(cur))}</div>
+          <div class="nm">${esc(evName(cur))}</div>
           <div class="big num"><small>残り</small><span data-cd="${e0}">${fmtLeft(e0 - Date.now())}</span></div>
           <div class="bar thin"><i data-left="${s0},${e0}" style="width:${Math.max(0, (e0 - Date.now()) / (e0 - s0) * 100).toFixed(1)}%"></i></div>
           <div class="s num">${hm(cur.a)}〜${hm(cur.b)}</div>${rangeBox(cur)}${btn}</div>`;
@@ -1208,7 +1203,7 @@
         nowCard = `<div class="tile side now-card idle w2" style="--c:${next.c || 'var(--faint)'}">
           <div class="k"><span>${busy ? `<span class="num">〜${hm(busy.b)}</span> ${esc(busy.e.title)}` : brk ? '休憩中' : '次のコマ'}</span><span class="clock num" data-clock>${clock()}</span></div>
           ${busy || brk ? '<div class="pk" style="margin-top:6px">次のコマ</div>' : ''}
-          <div class="nm" style="margin-top:0">${esc(evName(next))}</div><div class="tk">${esc(tkOf(next))}</div>
+          <div class="nm" style="margin-top:0">${esc(evName(next))}</div>
           <div class="big num"><small>始まるまで</small><span data-cd="${s0}">${fmtLeft(s0 - Date.now())}</span></div>
           <div class="s num">${hm(next.a)}〜${hm(next.b)}</div>${rangeBox(next)}${prevBox}</div>`;
       } else {
@@ -1309,10 +1304,10 @@
     const events = weekEvents(days)
       .filter(x => x.a != null && x.col >= 0 && x.col < 7 && (x.p.type === 'study' || (lect && x.p.type === 'lecture')))
       .map(x => {
-        const study = x.p.type === 'study', tk = evTask(x), rng = study ? evRange(x) : '';
+        const study = x.p.type === 'study', rng = study ? evRange(x) : '';
         return {
           id: `${x.key}_${x.uid}`,
-          title: study ? `${x.done ? '✓ ' : ''}${evName(x)}${tk ? `：${tk}` : ''}` : `${evName(x)}（講義）`,
+          title: study ? `${x.done ? '✓ ' : ''}${evName(x)}` : `${evName(x)}（講義）`,
           start: atMin(x.shown, x.a), end: atMin(x.shown, x.b),
           desc: [rng && `今週の範囲：${rng}`, `第${w}週・${W(w).phase}`, '診断士プランから自動で作成（アプリで動かすと、ここも動きます）'].filter(Boolean).join('\n'),
           color: !study ? '1' : x.done ? '8' : S.settings.gcal.color === 'subject' ? (GCOLOR[SUBJ[x.idxs[0]]] || '8') : S.settings.gcal.color,
@@ -2532,7 +2527,7 @@
       <div class="fin-card">
         <div class="fin-big">✓</div>
         <h2>${mins}分おつかれさま！</h2>
-        <p class="fin-what">${esc(evName(x))}${x.u && x.u.k != null ? ` ${'①②③④'[x.u.k]}` : ''}　<span class="num">${hm(x.a)}〜${hm(x.b)}</span></p>
+        <p class="fin-what">${esc(evName(x))}　<span class="num">${hm(x.a)}〜${hm(x.b)}</span></p>
         ${next ? `<p class="fin-next">${next.a - nowMin <= 5 ? '5分休憩' : '休憩'} → 次は <b>${esc(evName(next))}</b>（<span class="num">${hm(next.a)}〜</span>）<br>あと <b class="num" data-cd="${atMin(t, next.a)}">${fmtLeft(atMin(t, next.a) - Date.now())}</b></p>` : `<p class="fin-next">${last ? '低電力の日なので、今日はこれで終わり。あとは休む' : '今日のコマはこれで最後です'}</p>`}
         <div class="fin-btns">
           <button class="btn fin-later" type="button" data-fin="close">やってない</button>

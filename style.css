@@ -262,7 +262,6 @@ body.bar-hidden .day-side { max-height: calc(100dvh - var(--dayhdr-h, 130px) - 8
 .side.motto figcaption span { display: block; font-size: 11px; color: var(--faint); }
 .side .k { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
 .side .nm { font-size: 16px; font-weight: 800; line-height: 1.3; margin-top: 6px; overflow-wrap: anywhere; }
-.side .tk { font-size: 12.5px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
 .side .s { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .side .s.c { text-align: center; }
 .side .mid { margin-top: 4px; line-height: 1.1; }
@@ -1024,7 +1023,7 @@ dialog[open]:not(.evsheet)::backdrop { animation: fin-in .2s ease-out; }
   /* いまのコマ：左に名前、右に残り時間 */
   .now-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: row dense; column-gap: 14px; }
   .now-card > * { grid-column: 1 / -1; }
-  .now-card > :is(.nm, .tk) { grid-column: 1; }
+  .now-card > .nm { grid-column: 1; }
   .now-card > .nm { font-size: 20px; margin-top: 4px; }
   .now-card > .big { grid-column: 2; grid-row: span 2; margin-top: 2px; text-align: right; }
 }
