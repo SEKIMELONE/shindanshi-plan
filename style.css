@@ -547,6 +547,9 @@ dialog.evsheet { border: 0; border-radius: 0; box-shadow: none; background: tran
 .ev.study:not(.done) span, .ev.study:not(.done) small, .ev.study:not(.done) .tm { color: rgba(21, 24, 29, .78); }
 .ev.ext.tint { background: color-mix(in srgb, var(--c) 12%, var(--surface)); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--c) 65%, transparent); }
 .ev.ext.tint b { font-weight: 500; color: var(--muted); }
+/* 押して直している予定：形・太さ・文字の大きさは変えず、色だけ濃くする */
+.ev.ext.ed { z-index: 5; background: var(--c); box-shadow: none; }
+.ev.ext.ed :is(b, span, small, .tm) { color: var(--tx); }
 
 /* いまのコマ：形はそのまま、左の線と影の色だけ変える */
 .ev.study.is-now:not(.done) { box-shadow: inset 4px 0 0 var(--now), 0 1px 4px color-mix(in srgb, var(--now) 55%, transparent); }

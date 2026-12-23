@@ -406,7 +406,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v162';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v163';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -982,9 +982,9 @@
     ui.adOrder = days.flatMap((d, k) => evs.filter(x => x.col === k && x.a == null && x.p.type === 'study').map(x => `${x.key}|${x.uid}`));
     const allday = days.map((d, k) => {
       const items = adItems[k];
-      const dr = ui.draft && ui.draft.allDay && ui.draft.day === ymd(d) ? draftHtml(ui.draft, 'week') : '';
       const shown = ui.adOpen || items.length <= AD_LIMIT ? items
         : items.slice(0, AD_LIMIT - 1).concat(`<button class="ad-more" data-action="adtoggle" aria-label="${mdw(d)}の終日 ほか${items.length - AD_LIMIT + 1}件を表示">＋${items.length - AD_LIMIT + 1}</button>`);
+      const dr = ui.draft && ui.draft.allDay && ui.draft.day === ymd(d) && !shown.join('').includes('data-action="draft"') ? draftHtml(ui.draft, 'week') : '';
       return `<div class="ad" data-col="${k}">${shown.join('')}${dr}</div>`;
     }).join('');
     const adGutter = adOver ? `<button class="ad-tog" data-action="adtoggle" aria-expanded="${!!ui.adOpen}" aria-label="終日の段を${ui.adOpen ? 'たたむ' : 'ひらく'}">終日<i>${ui.adOpen ? '▴' : '▾'}</i></button>` : '終日';
@@ -1005,7 +1005,7 @@
       }).join('');
       const line = k === todayCol && nowMin >= MIN_H * 60 && nowMin <= MAX_H * 60
         ? `<div class="nowline" style="top:${((nowMin - MIN_H * 60) / 60 * HOUR_PX).toFixed(1)}px"></div>` : '';
-      const dr = ui.draft && !ui.draft.allDay && ui.draft.day === ymd(days[k]) ? draftHtml(ui.draft, 'week') : '';
+      const dr = ui.draft && !ui.draft.allDay && ui.draft.day === ymd(days[k]) && !html.includes('data-action="draft"') ? draftHtml(ui.draft, 'week') : '';
       return `<div class="col${k === todayCol ? ' today' : ''}${rps[k].lv ? ` lv-${rps[k].lv}` : ''}" data-col="${k}">${html}${line}${dr}</div>`;
     }).join('');
 
@@ -1147,7 +1147,8 @@
     const line = isT && nowMin >= MIN_H * 60 && nowMin <= MAX_H * 60
       ? `<div class="nowline" style="top:${((nowMin - MIN_H * 60) / 60 * DAY_HPX).toFixed(1)}px"></div>` : '';
     const dHere = ui.draft && ui.draft.day === ymd(d) ? ui.draft : null;
-    const draftAd = dHere && dHere.allDay ? draftHtml(dHere, 'day') : '', draftTm = dHere && !dHere.allDay ? draftHtml(dHere, 'day') : '';
+    const adEvs = extD.filter(x => x.a == null).map(x => extHtml(x, '', 'day')).join('');
+    const draftAd = dHere && dHere.allDay && !adEvs.includes('data-action="draft"') ? draftHtml(dHere, 'day') : '', draftTm = dHere && !dHere.allDay && !blocks.includes('data-action="draft"') ? draftHtml(dHere, 'day') : '';
 
     // 右側：今のコマ
     let nowCard;
@@ -1225,7 +1226,7 @@
             <button class="navbtn" data-action="dayshift" data-v="1" aria-label="次の日">${icon('fwd')}</button>
           </div>
           <div class="cal-row cal-head"><div class="gutter"></div>${head}</div>
-          <div class="cal-row1 cal-allday"><div class="gutter">終日</div><div class="ad" data-col="0">${allday.map(x => evHtml(x, '', false, 'day')).join('')}${extD.filter(x => x.a == null).map(x => extHtml(x, '', 'day')).join('')}${draftAd}</div></div>
+          <div class="cal-row1 cal-allday"><div class="gutter">終日</div><div class="ad" data-col="0">${allday.map(x => evHtml(x, '', false, 'day')).join('')}${adEvs}${draftAd}</div></div>
         </div>
         <div class="dayview">
           <div class="day-main">
@@ -1560,15 +1561,29 @@
   };
   // 下の端を引っぱって長さを変えられる予定：時間つきで、同じ日のうちに終わるもの
   const resizable = x => x.a != null && x.e.eid && !x.e.allDay && new Date(x.e.start).toDateString() === new Date(x.e.end - 1).toDateString();
+  const DRAFT = '.ev:is(.draft, .ed)';   // 吹き出しが指す予定（.draft＝書いている途中の新しい予定、.ed＝直している予定）
+  const RZ_DRAFT = '<i class="rz up" data-rz="draft" data-edge="top"></i><i class="rz" data-rz="draft"></i>';
+  // 予定の位置と高さ（週と1日の画面の、ふつうの予定と同じ決め方）
+  function draftBox(d, mode) {
+    const ph = mode === 'day' ? DAY_HPX : HOUR_PX, a = Math.max(MIN_H * 60, d.a), hgt = (d.b - a) / 60 * ph;
+    return `top:${((a - MIN_H * 60) / 60 * ph).toFixed(1)}px;height:${(mode === 'day' ? Math.max(12, hgt - 2) : Math.max(12, hgt - 1.5)).toFixed(1)}px`;
+  }
   function extHtml(x, style, mode) {
     const col = extColor(x.e);
     if (col) style = `${style};--c:${col}`;
     const e = x.e, when = e.allDay ? '終日' : `${msHm(e.start)}〜${msHm(e.end)}`;
     const shown = ymd(addDays(parse(x.key), x.col));
     const move = e.eid ? `data-movable="1" data-ext="1" data-day="${shown}" data-a="${x.a ?? ''}" data-dur="${x.a == null ? 0 : x.b - x.a}" data-allday="${x.a == null ? 1 : 0}"` : '';
-    const editing = ui.draft && ui.draft.mode === 'edit' && ui.draft.key === x.key && ui.draft.n === x.n;
-    return `<button class="ev ext${col ? ' tint' : ''}${editing ? ' editing' : ''}" style="${style}" data-action="ext" data-k="${x.key}" data-n="${x.n}" ${move} aria-label="${esc(`${e.title} ${when}（${e.cal}）`)}">
-      ${mode === 'day' && !e.allDay ? `<i class="tm num">${when}</i>` : ''}<b>${esc(e.title)}</b>${mode === 'day' && (e.loc || e.desc) ? `<span>${esc(e.loc || e.desc)}</span>` : ''}${resizable(x) && !editing ? '<i class="rz up" data-rz="ext" data-edge="top"></i><i class="rz" data-rz="ext"></i>' : ''}</button>`;
+    const d = ui.draft, editing = d && d.mode === 'edit' && d.key === x.key && d.n === x.n;
+    const stay = editing && d.day === d.orig.day && d.allDay === d.orig.allDay;   // 日は変えていない：この予定そのものを、形はそのままで色だけ濃くする
+    const ed = stay && d.day === shown;
+    if (ed) {
+      if (x.a != null && (d.a !== d.orig.a || d.b !== d.orig.b)) style = style.replace(/top:[^;]+;height:[^;]+/, draftBox(d, mode));
+      const c = draftColor(d);
+      style = `${style};--c:${c};--tx:${inkOn(c)}`;
+    }
+    return `<button class="ev ext${col ? ' tint' : ''}${ed ? ' ed' : editing && !stay ? ' editing' : ''}" style="${style}" ${ed ? `data-action="draft" data-day="${d.day}" data-ad="${d.allDay ? 1 : 0}"` : 'data-action="ext"'} data-k="${x.key}" data-n="${x.n}" ${ed ? '' : move} aria-label="${esc(`${e.title} ${when}（${e.cal}）`)}">
+      ${mode === 'day' && !e.allDay ? `<i class="tm num">${ed ? hmLabel(d.a, d.b) : when}</i>` : ''}<b>${esc(ed ? d.title || '（タイトルなし）' : e.title)}</b>${mode === 'day' && (e.loc || e.desc) ? `<span>${esc(e.loc || e.desc)}</span>` : ''}${ed && x.a != null ? RZ_DRAFT : resizable(x) && !editing ? '<i class="rz up" data-rz="ext" data-edge="top"></i><i class="rz" data-rz="ext"></i>' : ''}</button>`;
   }
 
   // ---------- 自分のカレンダーの予定を書き換える（動かす・名前・削除・追加） ----------
@@ -2016,10 +2031,14 @@
     const lbl = d.allDay ? '終日' : hmLabel(d.a, d.b);
     const t = `<i class="tm num">${lbl}</i><b>${esc(d.stk ? '貯めたコマ' : d.title || '（タイトルなし）')}</b>`;
     const c = draftColor(d), ink = `--ink:${inkOn(c)}`;
+    if (d.mode === 'edit') {   // 直していて別の日へ移した予定。見た目はふつうの予定と同じ形にする
+      const pos = d.allDay ? '' : `${draftBox(d, mode)};${mode === 'day' ? 'left:3px;width:calc(100% - 7px)' : 'left:2px;width:calc(100% - 5px)'};`;
+      return `<div class="ev ext tint ed" data-action="draft" data-day="${d.day}" data-ad="${d.allDay ? 1 : 0}" style="${pos}--c:${c};--tx:${inkOn(c)}" aria-hidden="true">${mode === 'day' && !d.allDay ? `<i class="tm num">${lbl}</i>` : ''}<b>${esc(d.title || '（タイトルなし）')}</b>${d.allDay ? '' : RZ_DRAFT}</div>`;
+    }
     if (d.allDay) return `<div class="ev draft chip" data-action="draft" data-day="${d.day}" data-ad="1" style="--c:${c};${ink}" aria-hidden="true">${t}</div>`;
     const ph = mode === 'day' ? DAY_HPX : HOUR_PX;
     const a = Math.max(MIN_H * 60, d.a), top = (a - MIN_H * 60) / 60 * ph, hgt = Math.max(14, (d.b - a) / 60 * ph - 2);
-    return `<div class="ev draft${d.stk ? ' stk' : ''}" data-action="draft" data-day="${d.day}" data-ad="0" style="top:${top.toFixed(1)}px;height:${hgt.toFixed(1)}px;left:2px;width:calc(100% - 5px);--c:${c};${ink}" aria-hidden="true">${t}<i class="rz up" data-rz="draft" data-edge="top"></i><i class="rz" data-rz="draft"></i></div>`;
+    return `<div class="ev draft${d.stk ? ' stk' : ''}" data-action="draft" data-day="${d.day}" data-ad="0" style="top:${top.toFixed(1)}px;height:${hgt.toFixed(1)}px;left:2px;width:calc(100% - 5px);--c:${c};${ink}" aria-hidden="true">${t}${RZ_DRAFT}</div>`;
   }
   function updateDraft() {
     const d = ui.draft;
@@ -2030,9 +2049,17 @@
       else ui.calOffset = weekOf(parse(d.day)) - weekOf(today());
       render(); return;
     }
-    const el = $view.querySelector('.ev.draft');
+    const el = $view.querySelector(DRAFT);
     // 日や終日が変わって下書きが別の段に移ったら描き直し、画面の外に出ていたら見える所までスクロールする（吹き出しの矢印が指せるように）
     if (!el || el.dataset.day !== d.day || el.dataset.ad !== (d.allDay ? '1' : '0')) { render(); showDraft(); placeSheet(); return; }
+    if (el.classList.contains('ed')) {   // 直している予定：重なりの幅も文字の大きさもそのままで、位置・色・名前だけ合わせる
+      const mode = ui.day ? 'day' : 'week', c = draftColor(d), tm = el.querySelector(':scope > .tm'), nm = el.querySelector(':scope > b');
+      if (!d.allDay) draftBox(d, mode).split(';').forEach(p => { const [k, v] = p.split(':'); el.style.setProperty(k, v); });
+      el.style.setProperty('--c', c); el.style.setProperty('--tx', inkOn(c));
+      if (tm) tm.textContent = hmLabel(d.a, d.b);
+      if (nm) nm.textContent = d.title || '（タイトルなし）';
+      fitEvents(); syncTimes(); placeSheet(); return;
+    }
     const tmp = document.createElement('div');
     tmp.innerHTML = draftHtml(d, ui.day ? 'day' : 'week');
     const n = tmp.firstElementChild;
@@ -2082,7 +2109,7 @@
     if (!sheetOpen()) { $arrow.hidden = true; return; }
     // 中身が変わって位置が変わるときはすべらせて動かす。スクロールについていくときはそのまま
     $sheet.classList.toggle('glide', !!glide);
-    const anchor = $view.querySelector('.ev.draft');
+    const anchor = $view.querySelector(DRAFT);
     const vw = document.documentElement.clientWidth, vh = window.visualViewport ? visualViewport.height : innerHeight;
     const bw = $panel.clientLeft || 0;
     const W = Math.min(404, vw - 16), H = $scroll.scrollHeight + bw * 2, gap = 15;   // 矢印の先が予定に触れない間隔
@@ -2155,7 +2182,7 @@
   addEventListener('wheel', () => cancelAnimationFrame(glideRaf), { passive: true });
   addEventListener('touchstart', () => cancelAnimationFrame(glideRaf), { passive: true });
   function showDraft() {
-    const el = $view.querySelector('.ev.draft');
+    const el = $view.querySelector(DRAFT);
     if (!el) return;
     const r = el.getBoundingClientRect();
     const head = Math.max(60, (document.querySelector('.cal-sticky')?.getBoundingClientRect().bottom || 60));
@@ -2169,7 +2196,7 @@
   function revealDraft() {
     placeSoon(); return;   // 吹き出しは予定のとなりに出るので、スクロールで避けなくてよい
     requestAnimationFrame(() => {
-      const el = $view.querySelector('.ev.draft');
+      const el = $view.querySelector(DRAFT);
       if (!el || !sheetOpen()) return;
       // シートは出てくる途中で動いているので、置き終わった位置で計算する
       const r = el.getBoundingClientRect(), top = (window.visualViewport ? visualViewport.height : innerHeight) - $sheet.offsetHeight;
@@ -2230,7 +2257,7 @@
     openSheet({
       mode: 'edit', key, n, day: ymd(s0), a, b: Math.min(24 * 60 - 5, a + Math.round((e.end - e.start) / 60000)), allDay: !!e.allDay,
       title: e.title, cid: e.cid, cal: e.cal, label: e.label || '', color: e.color || '', loc: e.loc || '', desc: e.desc || '', rec: e.rec, more: [], open: { loc: !!e.loc, desc: !!e.desc },
-      orig: { title: e.title, loc: e.loc || '', desc: e.desc || '', label: e.label || '', color: e.color || '' },
+      orig: { day: ymd(s0), a, b: Math.min(24 * 60 - 5, a + Math.round((e.end - e.start) / 60000)), allDay: !!e.allDay, title: e.title, loc: e.loc || '', desc: e.desc || '', label: e.label || '', color: e.color || '' },
     });
   }
 
@@ -2408,7 +2435,7 @@
   let swallowUntil = 0, tapOpenAt = 0;
   document.addEventListener('pointerdown', ev => {
     if (!sheetOpen()) { swallowUntil = 0; return; }   // 閉じたあとの次のタップは、ふつうに効く
-    if ($sheet.contains(ev.target) || ev.target.closest('.ev.draft')) return;
+    if ($sheet.contains(ev.target) || ev.target.closest(DRAFT)) return;
     ev.stopPropagation(); ev.preventDefault();
     swallowUntil = Date.now() + 700;   // このあと来る click も止める
     if (Date.now() - tapOpenAt < 450) return;   // 前のくせでダブルタップしても、開いたばかりの吹き出しは閉じない

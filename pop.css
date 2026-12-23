@@ -227,6 +227,8 @@
 [data-design="pop"] .ev.ext.tint { background: color-mix(in srgb, var(--c) 14%, var(--surface)); border: 1.5px solid color-mix(in srgb, var(--c) 50%, transparent); box-shadow: none; }
 [data-design="pop"] .ev.ext.tint b { font-weight: 500; color: var(--muted); }
 [data-design="pop"] .ev.ext:not(.tint) { background: var(--surface); border: 1.5px dashed color-mix(in srgb, var(--ink) 30%, transparent); }
+[data-design="pop"] .ev.ext.ed { background: var(--c); border-color: color-mix(in srgb, var(--c) 55%, var(--ink)); }
+[data-design="pop"] .ev.ext.ed :is(b, span, small, .tm) { color: var(--tx); }
 
 /* いまのコマ：形はそのまま、枠と影の色だけピンクに変える */
 [data-design="pop"] .ev.study.is-now:not(.done) { border-color: var(--accent); box-shadow: none; }
