@@ -106,7 +106,7 @@
 [data-design="pop"] .check[aria-pressed="true"] i::after { border-color: #1d1b3a; }
 [data-design="pop"] .navbtn { color: var(--ink); font-weight: 900; }
 [data-design="pop"] .stat + .stat { border-left: 2px dashed var(--border); }
-[data-design="pop"] .stat .v, [data-design="pop"] .kpis .v { font-weight: 900; }
+[data-design="pop"] .stat .v, [data-design="pop"] .tile .v { font-weight: 900; }
 
 /* ---------- カレンダー ---------- */
 
@@ -143,7 +143,6 @@
 [data-design="pop"] .rg2, [data-design="pop"] .prev { border-top: 2px dashed var(--border); }
 
 /* ---------- 計画・時間割・全体 ---------- */
-[data-design="pop"] .legend-grid { border-top-color: color-mix(in srgb, var(--ink) 14%, transparent); }
 
 @media (hover: hover) {
 
@@ -275,3 +274,16 @@
 [data-design="pop"] .day-side .card.side.motto { box-shadow: inset 4px 0 0 var(--accent); }
 [data-design="pop"] .day-side .card.side.slp { border: 2px solid var(--ink); border-radius: 14px; background: color-mix(in srgb, var(--now-soft) 55%, var(--surface)); }
 [data-design="pop"] .day-side .card.side.slp.rest { background: color-mix(in srgb, var(--good-soft) 55%, var(--surface)); }
+
+/* 全体の画面のタイル（v142） */
+[data-design="pop"] .tile { border: 2px solid var(--ink); box-shadow: var(--pop-sm); }
+[data-design="pop"] .t-all { background: color-mix(in srgb, var(--sky) 30%, var(--surface)); }
+[data-design="pop"] .t-cum { background: color-mix(in srgb, var(--lime) 34%, var(--surface)); }
+[data-design="pop"] .t-h h2 { font-weight: 900; }
+[data-design="pop"] .tile :is(.k, .s) { color: var(--ink); }
+[data-design="pop"] .t-exam :is(.k, .s) { color: var(--accent-ink); }
+[data-design="pop"] .tile .ring-bg { stroke: color-mix(in srgb, var(--ink) 14%, transparent); }
+[data-design="pop"] .t-all .ring-fg { stroke: var(--ink); }
+[data-design="pop"] .t-cum .ring-fg { stroke: var(--ink); }
+[data-design="pop"] body.on-all .settings-btn { border: 0; box-shadow: none; }
+[data-design="pop"] .gantt .lbl.cat { border-right: 0; }

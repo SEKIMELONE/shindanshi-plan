@@ -184,6 +184,7 @@
     gcalSchedule();
     if (typeof placeSheet === 'function' && $sheet.open) placeSheet();
     if (ui.tab === 'overview') {
+      fitChart(); chartRO.disconnect(); chartRO.observe($view.querySelector('.chart-box'));
       const g = $view.querySelector('.gantt-wrap');
       if (g) g.scrollLeft = Math.max(0, (weekOf(today()) - 4) * 18);
     }
@@ -208,6 +209,7 @@
     HOUR_PX = px;
     return true;
   }
+  const chartRO = new ResizeObserver(() => fitChart());   // 全体の画面：タイルの大きさが変わったらグラフを描き直す
   let viewTimer = 0;
   addEventListener('resize', () => { clearTimeout(viewTimer); viewTimer = setTimeout(() => {
     if (ui.tab === 'cal' && !ui.day && !drag && !rz && !$sheet.open && readView() && fitHour()) render();
@@ -296,7 +298,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v141';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v142';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -2786,21 +2788,27 @@
     $title.textContent = '全体の進み具合';
     const left = diff(t, examD());
     const cumA = sumTo(actual, cur), cumT = sumTo(target, cur), total = sumTo(target, N);
-    const kpis = `
-      <div class="kpis">
-        <div class="card"><div class="k">試験まで</div><div class="v num">${left > 0 ? `${left}<small>日</small>` : left === 0 ? '今日' : '終了'}</div><div class="s">${mdw(examD())} 1日目</div></div>
-        <div class="card"><div class="k">累計（今週まで）</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(cumT)}h</small></div><div class="s">目標の ${pct(cumA, cumT)}%</div></div>
-        <div class="card"><div class="k">計画全体</div><div class="v num">${fmtH(sumTo(actual, N))}<small>/${fmtH(total)}h</small></div><div class="s">第${cur}週 / 全${N}週</div></div>
-      </div>`;
-    return `${kpis}
-      <div class="section-h"><h2>累計の勉強時間</h2></div>
-      <div class="card chart">${chartSvg(cur)}</div>
-      <div class="section-h"><h2>科目別ガントチャート</h2><span class="aside">行をタップで期間を変更</span></div>
-      <div class="card flush">${ganttHtml(cur)}</div>`;
+    const p1 = pct(cumA, cumT), p2 = pct(sumTo(actual, N), total);
+    // ウィジェットのように、大きさの違うタイルをすき間なく並べる。並べ方は画面の幅ごとに CSS（.bento）で決める
+    return `<div class="bento">
+      <section class="tile t-exam"><div class="k">試験まで</div><div class="v num">${left > 0 ? `${left}<small>日</small>` : left === 0 ? '今日' : '終了'}</div><div class="s">${mdw(examD())} 1日目</div></section>
+      <section class="tile t-chart"><div class="t-h"><h2>累計の勉強時間</h2><div class="legend"><span><i></i>実績</span><span><i class="t"></i>目標</span></div></div><div class="chart-box"></div></section>
+      <section class="tile t-all">${ring(p2 / 100)}<div><div class="k">計画全体</div><div class="v num">${fmtH(sumTo(actual, N))}<small>/${fmtH(total)}h</small></div><div class="s">第${cur}週 / 全${N}週</div></div></section>
+      <section class="tile t-cum">${ring(p1 / 100)}<div><div class="k">累計（今週まで）</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(cumT)}h</small></div><div class="s">目標の ${p1}%</div></div></section>
+      <section class="tile t-gantt">${ganttHtml(cur)}</section>
+    </div>`;
   }
 
-  function chartSvg(cur) {
-    const Wd = 340, H = 150, pl = 34, pr = 8, pt = 8, pb = 20;
+  // グラフは、タイルの大きさに合わせて描く（文字の大きさは変えない）
+  function fitChart() {
+    const box = ui.tab === 'overview' && $view.querySelector('.chart-box');
+    if (!box || !box.clientWidth) return;
+    const k = `${box.clientWidth}x${box.clientHeight}`;
+    if (box.dataset.k !== k) { box.dataset.k = k; box.innerHTML = chartSvg(weekOf(today()), box.clientWidth, box.clientHeight); }
+  }
+
+  function chartSvg(cur, Wd, H) {
+    const pl = 34, pr = 8, pt = 8, pb = 20;
     const cumT = [0], cumA = [0];
     for (let w = 1; w <= N; w++) { cumT.push(cumT[w - 1] + target(w)); cumA.push(cumA[w - 1] + actual(w)); }
     const maxV = Math.max(cumT[N], cumA[N], 1);
@@ -2821,8 +2829,7 @@
     const lt = cumT.map((v, w) => `${x(w).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
     const la = cumA.slice(0, cur + 1).map((v, w) => `${x(w).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
     const ew = examWeek();
-    return `<div class="legend"><span><i></i>実績</span><span><i class="t"></i>目標</span></div>
-      <svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="累計の勉強時間。今週まで実績 ${fmtH(cumA[cur])} 時間、目標 ${fmtH(cumT[cur])} 時間">
+    return `<svg viewBox="0 0 ${Wd} ${H}" width="${Wd}" height="${H}" role="img" aria-label="累計の勉強時間。今週まで実績 ${fmtH(cumA[cur])} 時間、目標 ${fmtH(cumT[cur])} 時間">
         ${grid.join('')}${months.slice(0, 12).join('')}
         <line x1="${x(cur - 0.5)}" x2="${x(cur - 0.5)}" y1="${pt}" y2="${H - pb}" style="stroke:var(--accent);stroke-width:1;stroke-dasharray:2 3;opacity:.6"/>
         ${ew >= 1 && ew <= N ? `<line x1="${x(ew - 0.5)}" x2="${x(ew - 0.5)}" y1="${pt}" y2="${H - pb}" style="stroke:var(--now);stroke-width:1.5;opacity:.7"/>` : ''}
@@ -2849,24 +2856,24 @@
       else mrow.push('<div class="hd"></div>');
     }
     const cellCls = w => `cell${w === cur ? ' cur' : ''}${monthStart.has(w) ? ' month' : ''}`;
-    let html = `<div class="lbl hdl"></div>${mrow.join('')}<div class="lbl hdl" style="color:var(--faint)">週</div>`;
+    let html = `<div class="lbl hdl"></div>${mrow.join('')}<div class="lbl hdl">週</div>`;
     for (let w = 1; w <= N; w++) html += `<div class="hd num" style="${w === cur ? 'color:var(--accent);font-weight:700;background:var(--today-col)' : w === ew ? 'color:var(--now);font-weight:700' : ''}">${w}</div>`;
     cats.forEach(c => {
-      html += `<div class="lbl cat"><span class="dot" style="background:${color(c.name)}"></span><span>${esc(c.name)}</span></div>`;
-      for (let w = 1; w <= N; w++) html += `<div class="${cellCls(w)} cat"></div>`;
+      // 科目名は左に色の帯つきで1回だけ出し、その科目の行をまとめる
+      html += `<div class="lbl cat" style="--c:${color(c.name)};grid-row:span ${c.rows.length}"><span>${esc(c.name).replace('情報シ', '情報<wbr>シ').replace('経営・', '経営・<wbr>')}</span></div>`;
+      let first = ' g1';
       c.rows.forEach(i => {
         const g = ganttRow(i);
-        html += `<div class="lbl row-btn" data-action="edit-gantt" data-i="${i}" role="button" tabindex="0" title="${esc(g.cat)}：${esc(g.label)}（${g.start}〜${g.end}週）"><span>${esc(g.label)}</span></div>`;
+        html += `<div class="lbl row-btn${first}" data-action="edit-gantt" data-i="${i}" role="button" tabindex="0" title="${esc(g.cat)}：${esc(g.label)}（${g.start}〜${g.end}週）"><span>${esc(g.label)}</span></div>`;
         for (let w = 1; w <= N; w++) {
           const on = w >= g.start && w <= g.end;
-          html += `<div class="${cellCls(w)} row-btn" data-action="edit-gantt" data-i="${i}">${on ? `<i class="bar-seg${w === g.start ? ' s' : ''}${w === g.end ? ' e' : ''}" style="--c:${color(g.cat)}"></i>` : ''}${g.cat === '大学・試験' && w === ew && /1次/.test(g.label) ? '<i class="exam-mark"></i>' : ''}</div>`;
+          html += `<div class="${cellCls(w)} row-btn${first}" data-action="edit-gantt" data-i="${i}">${on ? `<i class="bar-seg${w === g.start ? ' s' : ''}${w === g.end ? ' e' : ''}" style="--c:${color(g.cat)}"></i>` : ''}${g.cat === '大学・試験' && w === ew && /1次/.test(g.label) ? '<i class="exam-mark"></i>' : ''}</div>`;
         }
+        first = '';
       });
     });
-    const legend = Object.keys(PLAN.colors).map(n => `<span><i class="dot" style="background:${color(n)}"></i>${esc(n)}</span>`).join('');
-    return `<div class="gantt-wrap"><div class="gantt">${html}</div></div>
-      <div class="legend-grid"><span><i class="dot" style="background:var(--today-col);box-shadow:inset 0 0 0 1px var(--border)"></i>今週</span>${ew >= 1 && ew <= N ? `<span><i class="dot" style="background:transparent;box-shadow:inset 0 0 0 2px var(--now)"></i>設定の試験日（第${ew}週）</span>` : ''}</div>
-      <div class="legend-grid" style="border-top:0;padding-top:0">${legend}</div>`;
+    return `<div class="t-h"><h2>科目別ガントチャート</h2><div class="g-leg"><span><i class="now"></i>今週</span>${ew >= 1 && ew <= N ? `<span><i class="exam"></i>設定の試験日（第${ew}週）</span>` : ''}<span class="aside">行をタップで期間を変更</span></div></div>
+      <div class="gantt-wrap"><div class="gantt">${html}</div></div>`;
   }
 
   // ---------- ダイアログ ----------

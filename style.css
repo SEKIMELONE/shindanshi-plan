@@ -92,7 +92,6 @@ body:not(.on-all) .nav-all .i-cal, body.on-all .nav-all .i-all { display: none; 
   .nav-all svg { width: 22px; height: 22px; }
   body.on-all .nav-all { width: 68px; font-size: 10.5px; }
 }
-@media (min-width: 640px) and (max-width: 859px) { body.on-all main { padding-left: 84px; } }
 
 /* ---------- building blocks ---------- */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; margin: 12px 0; }
@@ -310,37 +309,7 @@ body.bar-hidden .day-side { max-height: calc(100dvh - var(--dayhdr-h, 130px) - 8
 
 
 /* ---------- overview ---------- */
-.kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-.kpis .card { margin: 0; }
-.kpis .k { font-size: 12px; color: var(--muted); font-weight: 600; }
-.kpis .v { font-size: 24px; font-weight: 700; line-height: 1.25; }
-.kpis .v small { font-size: 13px; color: var(--muted); font-weight: 600; }
-.kpis .s { font-size: 12px; color: var(--faint); }
-.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chart .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-.chart .legend i { display: inline-block; width: 16px; height: 0; border-top: 2.5px solid var(--accent); vertical-align: middle; margin-right: 5px; }
-.chart .legend i.t { border-top: 2px dashed var(--faint); }
 
-.gantt-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.gantt { --cw: 18px; --lw: 128px; display: grid; grid-template-columns: var(--lw) repeat(45, var(--cw)); font-size: 11px; position: relative; width: max-content; }
-.gantt .lbl { position: sticky; left: 0; z-index: 2; background: var(--surface); padding: 0 8px 0 12px; height: 26px; display: flex; align-items: center; gap: 6px; border-right: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
-.gantt .lbl span { overflow: hidden; text-overflow: ellipsis; }
-.gantt .lbl .c { color: var(--faint); font-size: 10.5px; }
-.gantt .lbl.cat { font-weight: 700; color: var(--muted); font-size: 11.5px; height: 30px; padding-top: 6px; }
-.gantt .cell { height: 26px; border-left: 1px solid color-mix(in srgb, var(--border) 55%, transparent); position: relative; }
-.gantt .cell.cat { height: 30px; }
-.gantt .cell.cur { background: var(--today-col); }
-.gantt .cell.month { border-left-color: var(--border); }
-.gantt .lbl.hdl { height: 22px; }
-.gantt .hd { height: 22px; display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 10px; }
-.gantt .hd.m { justify-content: flex-start; padding-left: 2px; color: var(--muted); font-weight: 700; overflow: visible; white-space: nowrap; }
-.gantt .bar-seg { position: absolute; top: 6px; bottom: 6px; left: -1px; right: 0; background: var(--c); }
-.gantt .bar-seg.s { left: 3px; border-top-left-radius: 5px; border-bottom-left-radius: 5px; }
-.gantt .bar-seg.e { right: 2px; border-top-right-radius: 5px; border-bottom-right-radius: 5px; }
-.gantt .row-btn { cursor: pointer; }
-.gantt .exam-mark { position: absolute; inset: 4px 2px; border: 2px solid var(--now); border-radius: 5px; }
-.legend-grid { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); padding: 10px 14px 12px; border-top: 1px solid var(--border); }
-.legend-grid span { display: inline-flex; align-items: center; gap: 5px; }
 
 /* ---------- dialog ---------- */
 dialog { border: 0; padding: 0; border-radius: 18px; background: var(--surface); color: var(--text); width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
@@ -376,7 +345,6 @@ dialog::backdrop { background: rgba(10, 12, 16, .45); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 @media (min-width: 560px) {
-  .kpis { grid-template-columns: repeat(4, 1fr); }
 }
 
 /* ---------- コマが終わったときのお知らせ ---------- */
@@ -918,3 +886,88 @@ body.on-day main { padding-top: 0; }
 /* スクロールバーは出さない（スクロールはできる） */
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }
+
+/* ---------- 全体の画面：大きさの違うタイルを組み合わせる ---------- */
+body.on-all main { max-width: 1900px; padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 74px); }
+body.on-all main::before { display: none; }
+body.on-all .settings-btn { top: calc(env(safe-area-inset-top) + 14px); right: 14px; border: 0; background: none; box-shadow: none; }
+.bento { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "exam all" "cum cum" "chart chart" "gantt gantt"; }
+.tile { min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow); padding: 14px 16px; overflow: hidden; }
+.tile .k { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.tile .v { font-size: 28px; font-weight: 800; line-height: 1.15; white-space: nowrap; }
+.tile .v small { font-size: .5em; font-weight: 700; color: var(--muted); }
+.tile .s { font-size: 12px; font-weight: 600; color: var(--muted); }
+.tile .ring { display: block; width: 58px; height: 58px; flex: none; }
+.t-h { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; min-height: 26px; }
+.t-h h2 { margin: 0; font-size: 14px; font-weight: 800; }
+.t-exam { grid-area: exam; display: flex; flex-direction: column; justify-content: center; background: var(--accent); border-color: transparent; }
+.t-exam :is(.k, .v, .v small, .s) { color: var(--accent-ink); }
+.t-exam .v { font-size: 54px; line-height: 1; margin: 6px 0; }
+.t-exam .v small { font-size: .36em; margin-left: 3px; }
+.t-all { grid-area: all; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; background: var(--accent-soft); }
+.t-cum { grid-area: cum; display: flex; align-items: center; gap: 16px; background: var(--good-soft); }
+.t-chart { grid-area: chart; display: flex; flex-direction: column; gap: 8px; }
+.t-chart .legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); }
+.t-chart .legend i { display: inline-block; width: 16px; height: 0; border-top: 2.5px solid var(--accent); vertical-align: middle; margin-right: 5px; }
+.t-chart .legend i.t { border-top: 2px dashed var(--faint); }
+.chart-box { flex: 1; min-height: 190px; position: relative; }
+.chart-box svg { position: absolute; inset: 0; display: block; overflow: visible; }
+.t-gantt { grid-area: gantt; display: flex; flex-direction: column; gap: 6px; padding: 12px 0 0; }
+.t-gantt .t-h { padding: 0 16px; }
+.g-leg { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.g-leg span { display: inline-flex; align-items: center; gap: 5px; }
+.g-leg i { width: 11px; height: 11px; border-radius: 4px; }
+.g-leg i.now { background: var(--today-col); box-shadow: inset 0 0 0 1px var(--border); }
+.g-leg i.exam { box-shadow: inset 0 0 0 2px var(--now); }
+.g-leg .aside { color: var(--faint); }
+
+.gantt-wrap { flex: 1; min-height: 0; overflow: auto; }
+.gantt { --cw: 18px; --kw: 62px; --lw: 100px; --rh: 24px; display: grid; grid-template-columns: var(--kw) var(--lw) repeat(45, minmax(var(--cw), 1fr)); grid-template-rows: 18px 18px; grid-auto-rows: minmax(var(--rh), 1fr); font-size: 11px; width: max-content; min-width: 100%; min-height: 100%; }
+.gantt .lbl { position: sticky; left: var(--kw); z-index: 2; display: flex; align-items: center; min-width: 0; padding: 0 6px; background: var(--surface); border-right: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
+.gantt .lbl span { overflow: hidden; text-overflow: ellipsis; }
+.gantt .lbl.hdl { left: 0; grid-column: span 2; justify-content: flex-end; font-size: 10px; color: var(--faint); }
+.gantt .lbl.cat { left: 0; grid-column: 1; z-index: 3; border-right: 0; border-top: 1px solid var(--border); padding: 0 2px 0 13px; font-size: 10px; font-weight: 700; line-height: 1.25; white-space: normal; }
+.gantt .lbl.cat::before { content: ""; position: absolute; left: 5px; top: 3px; bottom: 3px; width: 4px; border-radius: 9px; background: var(--c); }
+.gantt .g1 { border-top: 1px solid var(--border); }
+.gantt .cell { border-left: 1px solid color-mix(in srgb, var(--border) 45%, transparent); position: relative; min-width: 0; }
+.gantt .cell.cur { background: var(--today-col); }
+.gantt .cell.month { border-left-color: var(--border); }
+.gantt .hd { display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 9.5px; min-width: 0; }
+.gantt .hd.m { justify-content: flex-start; padding-left: 2px; color: var(--muted); font-size: 10.5px; font-weight: 700; overflow: visible; white-space: nowrap; }
+.gantt .bar-seg { position: absolute; top: 18%; bottom: 18%; left: -1px; right: 0; background: var(--c); }
+.gantt .bar-seg.s { left: 1px; border-top-left-radius: 5px; border-bottom-left-radius: 5px; }
+.gantt .bar-seg.e { right: 1px; border-top-right-radius: 5px; border-bottom-right-radius: 5px; }
+.gantt .row-btn { cursor: pointer; }
+.gantt .exam-mark { position: absolute; inset: 2px 0; border: 2px solid var(--now); border-radius: 5px; }
+
+@media (min-width: 640px) {
+  body.on-all .nav-all { left: 10px; bottom: calc(env(safe-area-inset-bottom) + 10px); height: 76px; width: 96px; border-radius: 24px; font-size: 12px; }
+  body.on-all main { padding-bottom: calc(env(safe-area-inset-bottom) + 10px); }
+  .gantt { --cw: 0px; --kw: 88px; --lw: 122px; --rh: 19px; width: 100%; }
+  .gantt .lbl.cat { word-break: keep-all; }
+}
+/* iPad の縦など：上に4枚、中に大きいガントチャート、いちばん下は左下のボタンと「累計」を並べる */
+@media (min-width: 640px) and (max-width: 999px) {
+  .bento { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px); grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: 128px 128px minmax(690px, 1fr) 76px;
+    grid-template-areas: "exam chart" "all chart" "gantt gantt" "cum cum"; }
+  .t-all { flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; }
+  .t-cum { margin-left: 106px; padding: 8px 18px; }
+  .t-cum > div:not(.ring) { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .t-chart .t-h { padding-right: 38px; }
+}
+/* PC・iPad の横：1画面におさめる。左に4枚、右に縦長のガントチャート。左下のすき間に「カレンダー」のボタンがはまる */
+@media (min-width: 1000px) {
+  .bento { height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px); min-height: 700px; --half: calc((clamp(340px, 30vw, 520px) - 10px) / 2);
+    grid-template-columns: var(--half) var(--half) minmax(0, 1fr); grid-template-rows: 132px minmax(200px, 1fr) 150px 76px;
+    grid-template-areas: "exam exam gantt" "chart chart gantt" "all cum gantt" ". cum gantt"; }
+  body.on-all .nav-all { width: calc((clamp(340px, 30vw, 520px) - 10px) / 2); }
+  .t-exam { display: grid; grid-template-columns: 1fr auto; align-content: center; align-items: end; padding: 14px 22px; }
+  .t-exam .k { align-self: start; font-size: 14px; }
+  .t-exam .v { grid-row: span 2; font-size: 84px; margin: 0; }
+  .t-all { padding: 12px 16px; gap: 4px; }
+  .t-all .ring { width: 42px; height: 42px; }
+  .t-cum { flex-direction: column; align-items: flex-start; justify-content: space-between; }
+  .t-cum .ring { width: 104px; height: 104px; margin: 4px auto 0; }
+  .t-gantt .t-h { padding-right: 60px; }
+}
+@media (min-width: 1000px) and (max-height: 719px) { body.on-all .nav-all { position: absolute; top: calc(env(safe-area-inset-top) + 634px); bottom: auto; } }
