@@ -243,8 +243,6 @@
 [data-design="pop"] .ad-more { border: 1.5px solid var(--ink); border-radius: 8px; color: var(--ink); background: var(--surface); box-shadow: var(--pop-sm); font-weight: 900; }
 
 /* 貯めたコマ */
-[data-design="pop"] .stock-btn { border: 2px solid var(--ink); border-radius: var(--radius); background: color-mix(in srgb, var(--sun) 30%, var(--surface)); }
-[data-design="pop"] .stock-btn.empty { background: var(--surface); border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
 [data-design="pop"] .stk-g ul { border: 2px solid var(--ink); border-left: 6px solid var(--c); }
 [data-design="pop"] .rl-box { border: 2px solid var(--ink); border-radius: var(--radius); box-shadow: var(--pop); }
 [data-design="pop"] .rl-b { color: var(--ink); }
@@ -300,3 +298,5 @@
 [data-design="pop"] .set-sw:checked { background: var(--sun); }
 [data-design="pop"] .set-seg { border: 2px solid var(--ink); background: var(--surface); }
 [data-design="pop"] .set-foot { border-top: 2px solid var(--ink); }
+[data-design="pop"] .es-stk-go { border: 2px solid var(--ink); background: color-mix(in srgb, var(--sun) 30%, var(--surface)); }
+[data-design="pop"] .es-stk i { box-shadow: 0 0 0 1.5px var(--ink); }

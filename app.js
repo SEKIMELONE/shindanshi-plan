@@ -402,7 +402,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v151';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v152';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -628,22 +628,16 @@
     }
     return out.sort((p, q) => (p.key < q.key ? -1 : p.key > q.key ? 1 : (p.u.a0 ?? 9999) - (q.u.a0 ?? 9999) || String(p.uid).localeCompare(String(q.uid))));
   }
-  const stockBtn = () => {
-    const l = stockList();
-    const h = l.reduce((a, x) => a + x.hours, 0);
-    return `<button class="stock-btn${l.length ? '' : ' empty'}" data-action="stock" aria-label="貯めたコマを開く（${l.length}コマ）">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>
-      <span>貯めたコマ</span><b class="num">${l.length}</b>${l.length ? `<small class="num">${fmtH(h)}h</small>` : ''}<i aria-hidden="true">›</i></button>`;
-  };
-  function openStock() {
-    const t = today(), tk0 = ymd(t);
-    // 入れる日は今週の7日だけ（過ぎた日は選べない）。先の週へ回して先送りしないため
-    const shown = weekDaysOf(t);
-    const dayOpts = shown.map(d => ({ d, v: ymd(d), rest: isRest(d), past: ymd(d) < tk0 || isRest(d) }));   // 休養の日にも入れられない
-    const ok = dayOpts.filter(o => !o.past).map(o => o.v);
-    if (!ok.includes(ui.stockDay)) ui.stockDay = ui.day && ok.includes(ui.day) ? ui.day : ok[0] || null;
-    const list = stockList();
-    const groups = [];
+  // その日に貯めたコマを入れられない理由（入れられるなら ''）。今週の、今日からあとの日だけ。先の週へ回して先送りしないため
+  function stockNg(d) {
+    const t = today(), k = diff(t, d);
+    if (k < 0) return '過ぎた日には入れられません';
+    if (!weekDaysOf(t).some(x => ymd(x) === ymd(d))) return '貯めたコマを入れられるのは、今週の日だけです';
+    return isRest(d) ? '休養の日には入れられません' : '';
+  }
+  // 科目ごとにまとめる。低電力の日は、入れてよい科目を先に並べる
+  function stockGroups(day) {
+    const list = stockList(), groups = [];
     list.forEach(x => {
       const name = x.idxs.length ? SUBJ[x.idxs[0]] : OTHER;
       let g = groups.find(g => g.name === name);
@@ -651,23 +645,34 @@
       g.items.push(x);
     });
     groups.sort((a, b) => SUBJ.indexOf(a.name) - SUBJ.indexOf(b.name));
+    const srp = day ? restPlan(day) : null, slv = srp && srp.lv;
+    const blocked = nm => slv === 'ultra' || (slv === 'low' && (srp.done >= srp.cap || nm === FIN_SUBJ || (nm === ECO_SUBJ && !srp.eco) || nm === OTHER));
+    if (slv === 'low') groups.sort((a, b) => blocked(a.name) - blocked(b.name) || (a.name === ECO_SUBJ) - (b.name === ECO_SUBJ) || SUBJ.indexOf(a.name) - SUBJ.indexOf(b.name));
+    const low = slv === 'low' || slv === 'ultra', k = day ? diff(today(), day) : 0;
+    const msg = !low ? '' : `<p class="lv-note ${slv}">${lvIcon(slv)}<span>${k === 0 ? '今日' : k === 1 ? '明日' : md(day)}は${LEVEL[slv][1]}。${slv === 'ultra' ? '診断士のコマは入れない'
+      : srp.done >= srp.cap ? '今日の分は終わっているので、足さない' : srp.need ? `あと${srp.need}コマ入れる。${READ_ONLY}` : 'やるコマはもう足りているので、足さなくてよい'}</span></p>`;
+    const tag = nm => (low && blocked(nm) ? `<em class="lv ${slv}">休み</em>` : slv === 'low' && nm === ECO_SUBJ ? '<em class="lv one">1コマまで</em>' : '');
+    return { list, groups, msg, tag };
+  }
+  function openStock() {
+    const t = today(), tk0 = ymd(t);
+    // 入れる日は今週の7日だけ（過ぎた日は選べない）。先の週へ回して先送りしないため
+    const shown = weekDaysOf(t);
+    const dayOpts = shown.map(d => ({ d, v: ymd(d), rest: isRest(d), past: ymd(d) < tk0 || isRest(d) }));   // 休養の日にも入れられない
+    const ok = dayOpts.filter(o => !o.past).map(o => o.v);
+    if (!ok.includes(ui.stockDay)) ui.stockDay = ui.day && ok.includes(ui.day) ? ui.day : ok[0] || null;
+    const { list, groups, msg: lvMsg, tag } = stockGroups(ui.stockDay ? parse(ui.stockDay) : null);
     const sum = list.reduce((a, x) => a + x.hours, 0);
     const dayName = d => { const k = diff(t, d); return k === 0 ? '今日' : k === 1 ? '明日' : md(d); };
     const chips = dayOpts.map(({ d, v, past, rest }) =>
       `<button class="chip" type="button" data-dlg="sday:${v}" aria-pressed="${v === ui.stockDay}"${past ? ' disabled' : ''}>${dayName(d)}<small>（${rest ? '休養' : DAYS[d.getDay()]}）</small></button>`).join('');
     const wk = weekOf(shown[0]);
     const dayHead = `入れる日<small class="faint">（第${wk}週 ${md(shown[0])}〜${md(shown[6])}）</small>`;
-    // 選んだ日が低電力・超低電力の日なら、その日に入れてよい科目を先に並べる
-    const srp = ui.stockDay ? restPlan(parse(ui.stockDay)) : null, slv = srp && srp.lv;
-    const blocked = nm => slv === 'ultra' || (slv === 'low' && (srp.done >= srp.cap || nm === FIN_SUBJ || (nm === ECO_SUBJ && !srp.eco) || nm === OTHER));
-    if (slv === 'low') groups.sort((a, b) => blocked(a.name) - blocked(b.name) || (a.name === ECO_SUBJ) - (b.name === ECO_SUBJ) || SUBJ.indexOf(a.name) - SUBJ.indexOf(b.name));
-    const lvMsg = slv !== 'low' && slv !== 'ultra' ? '' : `<p class="lv-note ${slv}">${lvIcon(slv)}<span>${dayName(parse(ui.stockDay))}は${LEVEL[slv][1]}。${slv === 'ultra' ? '診断士のコマは入れない'
-      : srp.done >= srp.cap ? '今日の分は終わっているので、足さない' : srp.need ? `あと${srp.need}コマ入れる。${READ_ONLY}` : 'やるコマはもう足りているので、足さなくてよい'}</span></p>`;
     const dayField = ok.length ? `<div class="field"><span>${dayHead}</span><div class="chips stk-days" role="group" aria-label="入れる日">${chips}</div></div>${lvMsg}`
       : `<p class="lv-note rest"><span>今週はもう入れられる日がありません${isRest(t) ? '（今日は休養の日）' : ''}。月曜になると、来週の日を選べます</span></p>`;
     ui.stockOpen ||= new Set();
     const rows = groups.map(g => `<details class="stk-g" style="--c:${color(g.name)}" data-g="${esc(g.name)}"${ui.stockOpen.has(g.name) ? ' open' : ''}>
-        <summary><span class="dot" style="background:${color(g.name)}"></span>${esc(g.name)}${(slv === 'low' || slv === 'ultra') && blocked(g.name) ? `<em class="lv ${slv}">休み</em>` : slv === 'low' && g.name === ECO_SUBJ ? '<em class="lv one">1コマまで</em>' : ''}<small class="num">${g.items.length}コマ・${fmtH(g.items.reduce((a, x) => a + x.hours, 0))}h</small></summary>
+        <summary><span class="dot" style="background:${color(g.name)}"></span>${esc(g.name)}${tag(g.name)}<small class="num">${g.items.length}コマ・${fmtH(g.items.reduce((a, x) => a + x.hours, 0))}h</small></summary>
         <ul>${g.items.map(x => { const mk = moveKey(x.key, x.uid);
           return `<li><div class="stk-tx"><b>${mdw(x.date)}</b><small>${fmtGain(x.hours)}</small></div>
             <button class="btn small primary" type="button" data-dlg="put:${esc(mk)}"${ui.stockDay ? '' : ' disabled'}>入れる</button>
@@ -1030,7 +1035,7 @@
 
     return `
       <div class="wk-area">
-      <div class="wk-pin">${rail}${stockBtn()}<button class="gear" type="button" data-action="settings" aria-label="設定">${document.querySelector('.settings-btn').innerHTML}</button></div>
+      <div class="wk-pin">${rail}<button class="gear" type="button" data-action="settings" aria-label="設定">${document.querySelector('.settings-btn').innerHTML}</button></div>
       <div class="cal" style="--hpx:${HOUR_PX}px">
         <div class="cal-sticky">
           <div class="cal-weekbar">
@@ -1236,7 +1241,7 @@
 
     return `
       <div class="wk-area">
-      <div class="wk-pin">${railHtml(w, weekOf(t), d)}${stockBtn()}<button class="gear" type="button" data-action="settings" aria-label="設定">${document.querySelector('.settings-btn').innerHTML}</button></div>
+      <div class="wk-pin">${railHtml(w, weekOf(t), d)}<button class="gear" type="button" data-action="settings" aria-label="設定">${document.querySelector('.settings-btn').innerHTML}</button></div>
       <div class="cal day" style="--hpx:${DAY_HPX}px">
         <div class="cal-sticky">
           <div class="cal-weekbar">
@@ -1790,6 +1795,8 @@
     return out;
   }
   const ICON = {
+    back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+    stock: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
     clock: '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8.5"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     color: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.4-1.2-1.6-1.2-2.9 0-1 .8-1.6 1.9-1.6h2.2c2.3 0 3.8-1.6 3.8-3.6C20.5 6.8 16.7 3.5 12 3.5Z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10.5" cy="7.6" r="1"/><circle cx="14.8" cy="7.6" r="1"/>',
@@ -1968,14 +1975,33 @@
           ? `<span class="es-calname"><i style="--c:${calColor(d.cid) || 'var(--border)'}"></i>${esc(shortCal(d.cal))}</span><button type="button" class="es-del" data-es="delete">この予定を削除</button>`
           : `<label class="es-sel"><i style="--c:${calColor(d.cid) || 'var(--border)'}"></i><select data-es="cal" aria-label="入れるカレンダー">${cals.map(c => `<option value="${esc(c.id)}" ${c.id === d.cid ? 'selected' : ''}>${esc(shortCal(c.name))}</option>`).join('')}</select></label>`}</div>`;
   }
+  // 吹き出しの中の「貯めたコマを入れる」：押した日時に、科目を選んで入れる。続けて押すと、次の時間（休憩5分のあと）へ入る
+  const stkCount = () => stockList().length;
+  function stkHtml(d) {
+    const day = parse(d.day), ng = stockNg(day), { groups, msg, tag } = stockGroups(ng ? null : day);
+    return `<p class="es-stk-w num"><b>${mdw(day)} ${d.allDay ? '終日' : `${hm(d.a)}〜`}</b>${ng || !groups.length ? '' : `<span>${d.allDay ? '時間はあとで決める' : 'ここから順に入る'}</span>`}</p>
+      ${ng ? `<p class="es-note">${ng}</p>` : msg}
+      <div class="es-wn">${ng ? '' : warnHtml(d)}</div>
+      ${groups.length ? `<ul class="es-stk">${groups.map(g => `<li><i style="--c:${color(g.name)}"></i><b>${esc(g.name)}</b>${tag(g.name)}<small class="num">${g.items.length}コマ</small>
+        <button type="button" class="btn small primary" data-es="stkput" data-v="${esc(g.name)}" aria-label="${esc(g.name)}を入れる"${ng ? ' disabled' : ''}>入れる</button></li>`).join('')}</ul>
+      <button type="button" class="es-stk-all" data-es="stklist">一覧を見る・いらないコマを消す</button>` : '<p class="es-note">貯めたコマは、いまは空です</p>'}`;
+  }
   function sheetHtml() {
     const d = ui.draft, edit = d.mode === 'edit';
+    if (d.stk) return `<div class="es-top">
+        <button type="button" class="icon-btn" data-es="stkback" aria-label="予定の入力にもどる">${icon('back')}</button>
+        <span class="es-h">貯めたコマを入れる</span>
+        <button type="button" class="icon-btn" data-es="close" aria-label="閉じる">${icon('close')}</button>
+      </div>
+      <div class="es-body es-stk-body">${stkHtml(d)}</div>`;
+    const n = edit ? 0 : stkCount();
     return `<div class="es-top">
         <button type="button" class="icon-btn" data-es="close" aria-label="閉じる">${icon('close')}</button>
         <span class="es-h">${edit ? '予定を編集' : '予定を追加'}</span>
         <button type="button" class="btn primary" data-es="save">${saveLabel(d)}</button>
       </div>
       <div class="es-body">
+        ${n ? `<button type="button" class="es-stk-go" data-es="stk">${icon('stock')}<span>貯めたコマを入れる</span><b class="num">${n}</b></button>` : ''}
         <input class="es-title" name="es-title" aria-label="名前" placeholder="${edit ? '名前' : '塾 18-21　明日 15時 美容院'}" value="${esc(d.raw ?? d.title ?? '')}" autocomplete="off" enterkeyhint="done">
         <div class="es-read" aria-live="polite">${readHtml(d)}</div>
         <div class="es-sugg">${suggHtml(d)}</div>
@@ -1986,14 +2012,14 @@
   let drawnFor = null;
   function drawSheet() {
     const scroll = $scroll.scrollTop, d = ui.draft;
-    if (drawnFor === d && $scroll.querySelector('.es-rest')) {   // 名前の欄は作り直さない（書いている途中の文字や変換を消さない）
+    if (!d.stk && drawnFor === d && $scroll.querySelector('.es-rest')) {   // 名前の欄は作り直さない（書いている途中の文字や変換を消さない）
       const ti = $scroll.querySelector('.es-title'), v = d.raw ?? d.title ?? '';
       if (ti.value !== v) ti.value = v;
       $scroll.querySelector('.es-read').innerHTML = readHtml(d);
       $scroll.querySelector('.es-sugg').innerHTML = suggHtml(d);
       $scroll.querySelector('.es-rest').innerHTML = restHtml();
       $scroll.querySelector('[data-es=save]').textContent = saveLabel(d);
-    } else { $scroll.innerHTML = sheetHtml(); drawnFor = d; }
+    } else { $scroll.innerHTML = sheetHtml(); drawnFor = d.stk ? null : d; }
     $sheet.classList.toggle('is-allday', !!(d && d.allDay));   // 終日なら時刻の欄・長さボタンをたたむ
     $scroll.scrollTop = scroll;
     placeSoon(true);
@@ -2036,12 +2062,12 @@
   // カレンダーの上の下書きを、描き直さずに動かす（日や終日が変わったときだけ描き直す）
   function draftHtml(d, mode) {
     const lbl = d.allDay ? '終日' : hmLabel(d.a, d.b);
-    const t = `<i class="tm num">${lbl}</i><b>${esc(d.title || '（タイトルなし）')}</b>`;
+    const t = `<i class="tm num">${lbl}</i><b>${esc(d.stk ? '貯めたコマ' : d.title || '（タイトルなし）')}</b>`;
     const c = draftColor(d), ink = `--ink:${inkOn(c)}`;
     if (d.allDay) return `<div class="ev draft chip" data-action="draft" data-day="${d.day}" data-ad="1" style="--c:${c};${ink}" aria-hidden="true">${t}</div>`;
     const ph = mode === 'day' ? DAY_HPX : HOUR_PX;
     const a = Math.max(MIN_H * 60, d.a), top = (a - MIN_H * 60) / 60 * ph, hgt = Math.max(14, (d.b - a) / 60 * ph - 2);
-    return `<div class="ev draft" data-action="draft" data-day="${d.day}" data-ad="0" style="top:${top.toFixed(1)}px;height:${hgt.toFixed(1)}px;left:2px;width:calc(100% - 5px);--c:${c};${ink}" aria-hidden="true">${t}<i class="rz up" data-rz="draft" data-edge="top"></i><i class="rz" data-rz="draft"></i></div>`;
+    return `<div class="ev draft${d.stk ? ' stk' : ''}" data-action="draft" data-day="${d.day}" data-ad="0" style="top:${top.toFixed(1)}px;height:${hgt.toFixed(1)}px;left:2px;width:calc(100% - 5px);--c:${c};${ink}" aria-hidden="true">${t}<i class="rz up" data-rz="draft" data-edge="top"></i><i class="rz" data-rz="draft"></i></div>`;
   }
   function updateDraft() {
     const d = ui.draft;
@@ -2058,7 +2084,7 @@
     const tmp = document.createElement('div');
     tmp.innerHTML = draftHtml(d, ui.day ? 'day' : 'week');
     const n = tmp.firstElementChild;
-    el.style.cssText = n.style.cssText;
+    el.style.cssText = n.style.cssText; el.className = n.className;
     el.innerHTML = n.innerHTML;
     syncTimes();
     placeSheet();
@@ -2258,10 +2284,22 @@
     });
   }
 
+  // その科目のいちばん古いコマを、吹き出しの日時に入れる
+  function putStock(d, name) {
+    const day = parse(d.day), g = stockGroups(null).groups.find(x => x.name === name), x = g && g.items[0];
+    if (!x || stockNg(day)) return;
+    S.moves[moveKey(x.key, x.uid)] = d.allDay ? { d: d.day, carry: true } : { d: d.day, a: d.a, carry: true };
+    save();
+    toast(`${mdw(day)}${d.allDay ? 'の「終日」の段' : ` ${hm(d.a)}`} に「${evName(x)}」を入れました`);
+    const next = d.a + (x.u.dur || POMO) + 5;
+    if (!stkCount() || (!d.allDay && next + POMO > 24 * 60 - 5)) { if (d.title) { render(); drawSheet(); } else closeSheet(true); return; }
+    if (!d.allDay) [d.a, d.b] = [next, next + POMO];
+    render(); drawSheet(); updateDraft();
+  }
   function saveSheet() {
     commitTitle();
     const d = ui.draft;
-    if (!d) return;
+    if (!d || d.stk) return;
     const title = (d.title || '').trim();
     if (d.mode === 'add' && !title) { toast('名前を入れてください'); $sheet.querySelector('.es-title')?.focus(); return; }
     if (!d.allDay && !(d.b > d.a)) { toast('終わりは始まりより後にしてください'); return; }
@@ -2312,6 +2350,10 @@
     if (!d) return;
     if (k === 'close') { closeSheet(); return; }
     if (k === 'save') { saveSheet(); return; }
+    if (k === 'stk') { commitTitle(); d.stk = d.b - d.a; [d.a, d.b] = clampDay(d.a, d.a + POMO); drawSheet(); updateDraft(); return; }
+    if (k === 'stkback') { [d.a, d.b] = clampDay(d.a, d.a + d.stk); d.stk = 0; drawSheet(); updateDraft(); return; }
+    if (k === 'stklist') { if (closeSheet()) openStock(); return; }
+    if (k === 'stkput') { putStock(d, b.dataset.v); return; }
     if (k === 'delete') {
       const e = ((extCache[d.key] || {}).events || [])[d.n];
       if (!e || !confirm(`「${e.title}」を Google カレンダーから削除します。`)) return;
@@ -2414,12 +2456,13 @@
   $sheet.addEventListener('cancel', ev => { ev.preventDefault(); closeSheet(); });
   // 吹き出しが出ているときに外を触ったら、吹き出しを閉じるだけにする（下の予定・空き時間・タブなどの操作はしない）。
   // ただしカレンダー上の下書き（端を引っぱって長さを変える・タップでタイトルへ）はそのまま使える
-  let swallowUntil = 0;
+  let swallowUntil = 0, tapOpenAt = 0;
   document.addEventListener('pointerdown', ev => {
     if (!sheetOpen()) { swallowUntil = 0; return; }   // 閉じたあとの次のタップは、ふつうに効く
     if ($sheet.contains(ev.target) || ev.target.closest('.ev.draft')) return;
     ev.stopPropagation(); ev.preventDefault();
     swallowUntil = Date.now() + 700;   // このあと来る click も止める
+    if (Date.now() - tapOpenAt < 450) return;   // 前のくせでダブルタップしても、開いたばかりの吹き出しは閉じない
     closeSheet();
   }, true);
   document.addEventListener('click', ev => {
@@ -3306,7 +3349,8 @@
     setTip(it.closest('.rl').dataset.tip);
   });
   document.documentElement.addEventListener('mouseleave', () => { if (ui.tip && !ui.tip.pin) setTip(null); });
-  document.addEventListener('pointerdown', e => { if (ui.tip && !e.target.closest?.('.rl')) setTip(null); });
+  let tipClosedAt = 0;   // 出したままの吹き出しを閉じるためのタップでは、予定を入れない
+  document.addEventListener('pointerdown', e => { if (ui.tip && !e.target.closest?.('.rl')) { if (ui.tip.pin) tipClosedAt = Date.now(); setTip(null); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.tip) setTip(null); });
 
   function onAction(el) {
@@ -3373,20 +3417,17 @@
     if (el && $view.contains(el) && el.dataset.action === 'slot' && ui.sel.size) { ui.sel.clear(); }   // ふつうのクリックで選択はやめる
     if (el && $view.contains(el)) { onAction(el); return; }
     const cell = e.target.closest('.cal-body .col, .cal-allday .ad');
-    if (cell && ui.tab === 'cal' && ui.calDays && extOn()) {
-      // 新しい予定は、空いているところをダブルタップ（ダブルクリック）で入れる。1回目のタップは覚えておくだけ
-      const now = Date.now(), prev = lastTap, where = `${cell.classList.contains('ad') ? 'ad' : 'col'}${cell.dataset.col}`;
-      lastTap = { t: now, x: e.clientX, y: e.clientY, where };
-      if (!prev || now - prev.t > 380 || prev.where !== where || Math.hypot(e.clientX - prev.x, e.clientY - prev.y) > 24) return;
-      lastTap = null;
+    if (cell && ui.tab === 'cal' && ui.calDays && Date.now() - tipClosedAt > 600) {
+      // 空いているところを1回タップ（クリック）すると、その30分の枠から1時間で新しい予定の吹き出しを出す
       const day = ui.calDays[+cell.dataset.col];
       if (!day) return;
+      if (!extOn()) { if (stkCount()) openStock(); return; }   // Google カレンダーをつないでいないときは、貯めたコマだけ入れられる
+      tapOpenAt = Date.now();
       if (cell.classList.contains('ad')) { openAdd(day, 9 * 60, true); return; }
       const m = MIN_H * 60 + (e.clientY - cell.getBoundingClientRect().top) / hpx * 60;
-      openAdd(day, Math.floor(m / 30) * 30, false);   // ダブルタップした30分の枠から1時間
+      openAdd(day, Math.floor(m / 30) * 30, false);
     }
   });
-  let lastTap = null;
   $view.addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-action]')) { e.preventDefault(); onAction(e.target); }
   });

@@ -588,19 +588,10 @@ body.bar-hidden .selbar { bottom: calc(env(safe-area-inset-bottom) + 14px); }
 .ad-tog { border: 0; background: none; padding: 0; font: inherit; font-size: 10px; color: var(--muted); cursor: pointer; display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; }
 .ad-tog i { font-style: normal; font-size: 11px; color: var(--accent); }
 .ad-more { border: 1px dashed var(--border); background: transparent; color: var(--muted); border-radius: 6px; font-size: 10.5px; font-weight: 700; padding: 1px 2px; cursor: pointer; }
-/* カレンダーのダブルタップで画面が拡大しないように */
+/* カレンダーを続けてタップしたとき画面が拡大しないように */
 .cal-body .col, .cal-allday .ad { touch-action: manipulation; }
 
 /* ---------- 貯めたコマ（終わらなかったコマのフォルダ） ---------- */
-.stock-btn { display: flex; align-items: center; gap: 8px; width: 100%; margin: 12px 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
-.stock-btn svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-.stock-btn span { flex: 1; }
-.stock-btn b { font-size: 16px; }
-.stock-btn small { color: var(--muted); font-weight: 600; font-size: 12.5px; }
-.stock-btn i { font-style: normal; color: var(--faint); font-size: 18px; line-height: 1; }
-.stock-btn.empty { color: var(--faint); font-weight: 600; }
-.stock-btn.empty b { font-size: 14px; }
-.stock-btn.side { margin: 0; }
 #dlg-form .sticky-head small { flex: 1; font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 8px; }
 .stk-days { margin: 0; padding: 2px 0 6px; flex-wrap: wrap; overflow: visible; }
 .stk-days .chip small { font-size: 11px; opacity: .75; }
@@ -627,31 +618,26 @@ body.bar-hidden .selbar { bottom: calc(env(safe-area-inset-bottom) + 14px); }
 
 body.on-day .settings-btn { position: fixed; z-index: 7; }
 
-/* 週の画面：スクロールしても「貯めたコマ」から下（週の切り替え・曜日の列）を全部上に残す。カレンダーが終わったら離れる */
+/* 週の画面：スクロールしても左のバー・週の切り替え・曜日の列を全部上に残す。カレンダーが終わったら離れる */
 .wk-pin { position: sticky; top: 0; z-index: 6; margin: 0 -16px; padding: calc(env(safe-area-inset-top) + 4px) 16px 4px;
   background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.wk-pin .stock-btn { margin: 0; padding: 4px 12px; }
 .wk-area .cal { margin-top: 2px; }
 .wk-area .cal-sticky { top: var(--wkpin-h, 64px); }
 @media (min-width: 640px) {
-  /* 幅があるときは「貯めたコマ」を週の切り替えと同じ段の右に置いて、その分カレンダーを広く使う（高さ0の箱を重ねて、一緒に上に残す） */
+  /* 幅があるときは左のバーと設定を週の切り替えと同じ段に重ねて、その分カレンダーを広く使う（高さ0の箱を重ねて、一緒に上に残す） */
   .wk-pin { height: 0; margin: 12px 0 0; padding: 0; top: env(safe-area-inset-top); background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .wk-pin .stock-btn { position: absolute; right: 46px; top: 4px; width: auto; height: 28px; padding: 0 12px; gap: 6px; font-size: 13px; border-radius: 99px; }
-  .wk-pin .stock-btn svg { width: 16px; height: 16px; }
-  .wk-pin .stock-btn b { font-size: 14px; }
-  .wk-pin .stock-btn i { display: none; }
   .wk-area .cal { margin-top: 0; }
   .wk-area .cal-sticky { top: env(safe-area-inset-top); }
   .wk-area .cal-sticky.stuck::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: env(safe-area-inset-top); background: var(--bg); }
   .wk-area .cal-weekbar { height: 34px; }
 }
 
-/* 週の画面の左のバー（スマホは「貯めたコマ」と同じ上の段）。中身は吹き出しで出す */
+/* 週の画面の左のバー（スマホは上の段）。中身は吹き出しで出す */
 body.on-week .settings-btn { display: none; }
 body.on-week main::before { display: none; }
 .wk-pin { display: flex; align-items: center; gap: 6px; }
 .rail { display: flex; gap: 2px; flex: none; }
-.gear { display: grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.gear { margin-left: auto; display: grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .gear:active { background: var(--surface-2); }
 .rl-b { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
 .rl-b span { font-size: 9.5px; font-weight: 700; line-height: 1; white-space: nowrap; color: var(--text); }
@@ -673,9 +659,6 @@ body.on-week main::before { display: none; }
 @media (max-width: 639px) {
   .rail { gap: 0; margin-left: -4px; }
   .rl-b { width: 38px; }
-  .wk-pin .stock-btn { flex: 1; justify-content: center; width: auto; min-width: 0; padding: 4px 8px; gap: 4px; font-size: 12px; white-space: nowrap; }
-  .wk-pin .stock-btn :is(small, i, svg) { display: none; }
-  .wk-pin .stock-btn span { flex: none; }
 }
 @media (min-width: 640px) {
   .rail { position: absolute; left: -58px; top: 0; width: 50px; flex-direction: column; gap: 4px; }
@@ -689,7 +672,6 @@ body.on-week main::before { display: none; }
 @media (min-width: 640px) {   /* 週の切り替えと同じ段の右端 */
   .gear { position: absolute; right: 4px; top: 1px; }
   .wk-area .cal-weekbar { padding-right: 40px; }
-  .wk-pin .stock-btn { right: 86px; }
 }
 /* 左はバーの分だけあけて、右は画面の端までカレンダーを広げる */
 @media (min-width: 640px) {
@@ -791,9 +773,6 @@ body.on-week main::before { display: none; }
   .dh.sel .lv { color: var(--accent-ink); }
   .dh .lv-ic { width: 14px; height: 9px; }
 
-  .stock-btn.side span { white-space: nowrap; }
-  .stock-btn.side { padding: 10px 8px; gap: 5px; }
-  .stock-btn.side :is(svg, small) { display: none; }
   .side .slp-do > div { grid-template-columns: 1fr; gap: 3px; }
   .side .slp-hd .lv-ic { display: none; }
   .side .slp-hd b { font-size: 15px; }
@@ -1108,3 +1087,22 @@ details.set-card .steps { margin: 0 0 12px; font-size: 13px; color: var(--muted)
   .set-card { padding: 4px 13px; }
   .set-seg span { padding: 6px 10px; font-size: 13px; }
 }
+
+/* 予定の吹き出しから、貯めたコマを入れる */
+.es-stk-go { display: flex; align-items: center; gap: 8px; width: 100%; margin: 2px 0 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 700; text-align: left; cursor: pointer; }
+.es-stk-go .es-ic { width: 18px; height: 18px; color: var(--muted); }
+.es-stk-go span { flex: 1; }
+.ev.draft.stk :is(.tm, .rz) { display: none; }
+.ev.draft.stk b { font-size: 10.5px; line-height: 1.1; }
+.es-stk-body { padding-bottom: 8px; }
+.es-stk-w { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
+.es-stk-w b { font-size: 17px; }
+.es-stk-w span { font-size: 12px; color: var(--muted); }
+.es-stk { list-style: none; margin: 6px 0 0; padding: 0; }
+.es-stk li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+.es-stk li:first-child { border-top: 0; }
+.es-stk i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; }
+.es-stk b { font-size: 14.5px; }
+.es-stk small { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.es-stk-all { align-self: flex-start; margin-top: 4px; padding: 6px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+:is(.es-stk-go, .es-stk-all):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
