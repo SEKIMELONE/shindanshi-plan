@@ -547,6 +547,12 @@ dialog.evsheet { border: 0; border-radius: 0; box-shadow: none; background: tran
 .ev.ext.ed :is(b, span, small, .tm, .gt) { color: var(--tx); }
 .cal-body .ev.ed.fit-1 .gt { display: block; flex: none; line-height: 1.15; }   /* 低い枠でも、引っぱっている間の時刻は出す */
 .ev.ed.stk .rz { display: none; }
+/* 吹き出しが出ている予定は、つかんで動かせる。低い枠でも真ん中をつかめるよう、上下の端の取っ手は低くする */
+.ev.ed { cursor: grab; touch-action: none; }
+.ev.ed .rz { height: min(10px, 28%); }
+.ad .ev.ed > :is(.tm, .rz) { display: none; }
+.evsheet { transition: opacity .12s; }
+.moving-ed .evsheet { opacity: 0; pointer-events: none; }
 
 /* いまのコマ：形はそのまま、左の線と影の色だけ変える */
 .ev.study.is-now:not(.done) { box-shadow: inset 4px 0 0 var(--now), 0 1px 4px color-mix(in srgb, var(--now) 55%, transparent); }
@@ -860,7 +866,6 @@ body.on-day main { padding-top: 0; }
 :is(.es-more, .es-wd, .es-grid, .es-mon, .es-read, .es-calrow) button:focus-visible, .es-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* 1日の画面：見出し・左のバー・設定は週の画面と同じ。右側のまとめは、枠のない1枚に並べる */
-.wk-now.back { background: var(--surface-2); color: var(--text); }
 .cal.day .cal-allday .ad { flex-direction: row; flex-wrap: wrap; max-height: 24vh; overflow-y: auto; min-height: 26px; }
 .cal.day .cal-allday .ad .ev { max-width: 100%; }
 

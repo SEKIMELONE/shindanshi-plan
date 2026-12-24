@@ -413,7 +413,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v166';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v167';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1236,7 +1236,7 @@
     const side = `${pwBig ? pw : ''}${nowCard}
       ${half.map(([c, h], i) => { const w2 = i === half.length - 1 && half.length % 2 ? ' w2' : ''; return c ? `<section class="tile ${c}${w2}">${h}</section>` : h.replace('class="tile side slp', `class="tile side slp${w2}`); }).join('')}
       ${goal ? `<section class="tile side d-goal w2">${goal}</section>` : ''}
-      <section class="tile side d-memo w2"><div class="k">${w === weekOf(t) ? '今週' : `第${w}週`}のメモ</div>${memoHtml(w)}</section>
+      <section class="tile side d-memo w2"><div class="k">${w === weekOf(t) ? '今週' : 'この週'}のメモ</div>${memoHtml(w)}</section>
       <figure class="tile side motto w2">
         <blockquote lang="fr">Allez en avant, et la foi vous viendra.</blockquote>
         <figcaption>前へ進め。確信は後からついてくる。<span>― ダランベール</span></figcaption>
@@ -1249,7 +1249,7 @@
         <div class="cal-sticky">
           <div class="cal-weekbar">
             <button class="navbtn" data-action="dayshift" data-v="-1" aria-label="前の日">${icon('back')}</button>
-            <span class="num">${mdw(d)}<small>　第${w}週</small>${isT ? '' : '<button class="wk-now" data-action="daytoday">今日</button>'}<button class="wk-now back" data-action="dayback">週の表示へ</button></span>
+            <span class="num">${mdw(d)}${isT ? '' : '<button class="wk-now" data-action="daytoday">今日</button>'}</span>
             <button class="navbtn" data-action="dayshift" data-v="1" aria-label="次の日">${icon('fwd')}</button>
           </div>
           <div class="cal-row cal-head"><div class="gutter"></div>${head}</div>
@@ -2053,11 +2053,17 @@
     if (ti && ti.value !== d.title) ti.value = d.title;
   }
 
+  // 日を変えたとき：「ほかの日」と、くり返す曜日を合わせる
+  function dayMoved(d) {
+    d.more = d.more.filter(x => x !== d.day);
+    if (byWeekday(d)) d.rdays = d.rdays.length > 1 ? [...new Set([...d.rdays, parse(d.day).getDay()])] : [parse(d.day).getDay()];
+  }
+
   // カレンダーの上の下書きを、描き直さずに動かす（日や終日が変わったときだけ描き直す）
   // 新しい予定も、ふつうの予定と同じ形で描く（違うのは色の濃さだけ）
   const draftName = d => (d.stk ? '貯めたコマ' : d.title || '（タイトルなし）');
-  // 縁を引っぱっている間・引っぱって新しく作っている間だけ、中に時刻を出す
-  const pulling = () => !!((rz && rz.kind === 'draft' && rz.moved) || (mk && mk.active));
+  // 縁を引っぱっている間・引っぱって新しく作っている間・つかんで動かしている間だけ、中に時刻を出す
+  const pulling = () => !!((rz && rz.kind === 'draft' && rz.moved) || (mk && mk.active) || (mv && mv.active));
   function draftHtml(d, mode) {
     const c = draftColor(d), pos = d.allDay ? '' : `${draftBox(d, mode)};${mode === 'day' ? 'left:3px;width:calc(100% - 7px)' : 'left:2px;width:calc(100% - 5px)'};`;
     const tm = d.allDay ? '' : mode === 'day' ? `<i class="tm num">${hmLabel(d.a, d.b)}</i>` : pulling() ? `<i class="gt num">${hmLabel(d.a, d.b)}</i>` : '';
@@ -2434,7 +2440,7 @@
       setTimeout(() => { if (ui.draft === d) { drawSheet(); updateDraft(); } }, 320);   // つまみ・たたむ動きが終わってから描き直す
       return;
     }
-    if (k === 'date') { if (!t.value) return; d.day = t.value; d.more = d.more.filter(x => x !== d.day); if (byWeekday(d)) d.rdays = d.rdays.length > 1 ? [...new Set([...d.rdays, parse(d.day).getDay()])] : [parse(d.day).getDay()]; }
+    if (k === 'date') { if (!t.value) return; d.day = t.value; dayMoved(d); }
     else if (k === 'start') { if (!t.value) return; [d.a, d.b] = clampDay(toMin(t.value), toMin(t.value) + (d.b - d.a)); d.tset = true; }   // 長さはそのまま
     else if (k === 'end') { if (!t.value) return; const e1 = toMin(t.value); d.b = e1 > d.a ? e1 : Math.min(24 * 60 - 5, d.a + 30); d.tset = true; }
     if (k === 'start' || k === 'end') { clearTimeout(timeTimer); timeTimer = setTimeout(timeDone, 700); return; }
@@ -2640,13 +2646,18 @@
   // ---------- 下の端を引っぱって長さを変える（Googleカレンダーと同じ） ----------
   let rz = null;
   $view.addEventListener('pointerdown', e => {
-    const h = e.target.closest('.rz');
+    let h = e.target.closest('.rz');
+    if (!h && e.target.closest(DRAFT)) {   // 枠線の上（取っ手の外側）をつかんだときも、長さを変える
+      const d0 = e.target.closest(DRAFT), r = d0.getBoundingClientRect();
+      h = d0.querySelector(e.clientY >= r.bottom - 3 ? '.rz:not(.up)' : e.clientY <= r.top + 3 ? '.rz.up' : '.none');
+      if (h && !h.offsetHeight) h = null;
+    }
     if (!h || e.button > 0) return;
     const el = h.closest('.ev'), cell = el && el.closest('.col');
     if (!el || !cell) return;
     e.stopImmediatePropagation(); e.preventDefault();
     let a, b, ev2 = null;
-    if (h.dataset.rz === 'draft') { if (!ui.draft) return; a = ui.draft.a; b = ui.draft.b; }
+    if (h.dataset.rz === 'draft') { if (!ui.draft) return; commitTitle(); a = ui.draft.a; b = ui.draft.b; }
     else {
       ev2 = ((extCache[el.dataset.k] || {}).events || [])[+el.dataset.n];
       if (!ev2) return;
@@ -2687,6 +2698,94 @@
   };
   addEventListener('pointerup', e => endResize(e, true));
   addEventListener('pointercancel', e => endResize(e, false));
+
+  // ---------- 吹き出しが出ている予定（新しい予定・直している予定）をつかんで、別の時刻・日・終日の段へ動かす ----------
+  // 色も形もそのままの本物を動かす。動かしている間は吹き出しを隠し、離したら新しい場所のとなりに出す
+  let mv = null;
+  $view.addEventListener('pointerdown', e => {
+    if (!e.target.closest(DRAFT) || e.button > 0 || !ui.draft || !sheetOpen()) return;
+    e.preventDefault();   // 名前を書いている途中なら、そのまま書き続けられるように
+    mv = { id: e.pointerId, mouse: e.pointerType === 'mouse', x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, active: false };
+  });
+  function mvStart() {
+    commitTitle();
+    const d = ui.draft, cell = $view.querySelector('.cal-body .col');
+    if (!d || !cell) { mv = null; return; }
+    mv.active = true;
+    mv.from = { day: d.day, a: d.a, b: d.b, allDay: d.allDay };
+    mv.len = d.allDay && d.b - d.a > 12 * 60 ? 60 : d.b - d.a;   // 終日の予定を時間の欄へ出したら1時間
+    mv.off = d.allDay ? 8 / hpx * 60 : MIN_H * 60 + (mv.y0 - cell.getBoundingClientRect().top) / hpx * 60 - d.a;
+    delete d.pin;
+    cancelAnimationFrame(glideRaf);
+    document.body.classList.add('dragging', 'moving-ed');
+    mv.raf = requestAnimationFrame(mvScroll);
+  }
+  const mvTop = () => {   // 時間の欄の上の端（見出しに隠れている分は除く）。これより上は終日の段
+    const body = $view.querySelector('.cal-body'), head = $view.querySelector('.cal-sticky');
+    return Math.max(body ? body.getBoundingClientRect().top : 0, head ? head.getBoundingClientRect().bottom : 0);
+  };
+  function mvPlace() {
+    const d = ui.draft, el = $view.querySelector(DRAFT);
+    if (!d || !el) return;
+    const allDay = mv.y < mvTop(), cells = [...$view.querySelectorAll(allDay ? '.cal-allday .ad' : '.cal-body .col')];
+    if (!cells.length) return;
+    let k = cells.findIndex(c => mv.x < c.getBoundingClientRect().right);
+    if (k < 0) k = cells.length - 1;
+    const cell = cells[k], day = ymd(ui.calDays[k]);
+    let { a, b } = mv.from;
+    if (!allDay) {
+      a = MIN_H * 60 + (mv.y - cell.getBoundingClientRect().top) / hpx * 60 - mv.off;
+      a = Math.max(MIN_H * 60, Math.min(24 * 60 - 5 - mv.len, Math.round(a / snap()) * snap()));
+      b = a + mv.len;
+    }
+    if (d.day === day && d.allDay === allDay && (allDay || (d.a === a && d.b === b))) return;
+    Object.assign(d, { day, allDay, a, b });
+    if (el.parentNode !== cell) {   // 描き直さずに、つかんでいる枠そのものを別の日・段へ移す
+      ['top', 'height', 'left', 'width'].forEach(p => el.style.removeProperty(p));
+      if (!allDay) { el.style.left = ui.day ? '3px' : '2px'; el.style.width = `calc(100% - ${ui.day ? 7 : 5}px)`; }
+      el.dataset.day = day; el.dataset.ad = allDay ? '1' : '0';
+      cell.appendChild(el);
+    }
+    updateDraft();
+  }
+  // 時間の欄の上下の端に近づいたら自動でスクロール
+  function mvScroll() {
+    if (!mv || !mv.active) return;
+    const top = mvTop(), lo = top + 28, hi = innerHeight - 50;
+    const dy = mv.y >= top && mv.y < lo ? -Math.min(12, (lo - mv.y) / 3) : mv.y > hi ? Math.min(12, (mv.y - hi) / 3) : 0;
+    if (dy) { scrollBy(0, dy); mvPlace(); }
+    mv.raf = requestAnimationFrame(mvScroll);
+  }
+  addEventListener('pointermove', e => {
+    if (!mv || e.pointerId !== mv.id) return;
+    mv.x = e.clientX; mv.y = e.clientY;
+    if (!mv.active) {
+      if (Math.hypot(mv.x - mv.x0, mv.y - mv.y0) <= (mv.mouse ? 4 : 8)) return;
+      mvStart();
+      if (!mv) return;
+    }
+    e.preventDefault();
+    mvPlace();
+  }, { passive: false });
+  const mvEnd = (e, ok) => {
+    if (!mv || e.pointerId !== mv.id) return;
+    const { active, from, raf } = mv, d = ui.draft;
+    mv = null;
+    if (!active) return;
+    cancelAnimationFrame(raf);
+    document.body.classList.remove('dragging', 'moving-ed');
+    dragEndedAt = Date.now();
+    if (!d) return;
+    if (!ok) Object.assign(d, from);
+    else {
+      if (d.day !== from.day) dayMoved(d);
+      if (d.a !== from.a || d.allDay !== from.allDay) d.tset = true;
+      d.read = d.undo = null;
+    }
+    render(); drawSheet(); updateDraft();
+  };
+  addEventListener('pointerup', e => mvEnd(e, true));
+  addEventListener('pointercancel', e => mvEnd(e, false));
 
   $view.addEventListener('pointerdown', e => {
     if (!e.target.closest('.ev') && e.button <= 0 && ui.tab === 'cal' && ui.calDays && extOn()) {
@@ -2751,7 +2850,7 @@
     if (drag.active) endDrag(false); else cancelPress();
   });
   // ドラッグ中は画面がスクロールしないように
-  addEventListener('touchmove', e => { if ((drag && drag.active) || (mk && mk.active) || rz) e.preventDefault(); }, { passive: false });
+  addEventListener('touchmove', e => { if ((drag && drag.active) || (mk && mk.active) || rz || mv) e.preventDefault(); }, { passive: false });
   $view.addEventListener('contextmenu', e => { if (e.target.closest('.ev')) e.preventDefault(); });
 
   function cancelPress() {
@@ -3310,7 +3409,7 @@
     b.style.setProperty('--up', `${Math.max(0, Math.min(over, rc.top - 8)).toFixed(0)}px`);
   }
   document.addEventListener('pointerover', e => {
-    if (e.pointerType !== 'mouse' || drag || rz) return;
+    if (e.pointerType !== 'mouse' || drag || rz || mv) return;
     if (ui.tip && ui.tip.pin) return;
     const it = e.target.closest?.('.rl-b');
     if (!it) { if (ui.tip) setTip(null); return; }
