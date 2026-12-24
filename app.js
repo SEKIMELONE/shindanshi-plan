@@ -413,7 +413,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v168';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v169';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1903,24 +1903,6 @@
     list.sort((p, q2) => q2.n - p.n || q2.last - p.last);
     return list.slice(0, k ? 4 : 5).map(s => ({ ...s, dur: top(s.durs) || 60, usual: top(s.at) }));
   }
-  // 名前から種類（色の名前）を決める：前に同じ名前・似た名前で入れたときの種類、なければ言葉から
-  const KIND_WORDS = [[/塾|バイト|個別|集団|講習|栄光/, /栄光|バイト|塾/], [/授業|講義|テスト|試験|レポート/, /講義|授業|大学/], [/電車|バス|新幹線|移動/, /移動/], [/とんペディア|とんぺ/, /とんペディア/], [/F\.?T\.?E/i, /F\.?T\.?E/i]];
-  function guessKind(d) {
-    const t = (d.title || '').trim(), ls = labelsOf(d.cid).filter(l => l.name);
-    if (t.length < 2 || !ls.length) return '';
-    let best = null;
-    pastTitles().forEach(s => {
-      if (s.cid !== d.cid || !ls.some(l => l.id === s.label)) return;
-      let n = 0;
-      while (n < t.length && t[n] === s.title[n]) n++;
-      if (n >= 2 && (n === t.length || n >= 3 || /[^\x00-\x7f]{2}/.test(t.slice(0, n))) && (!best || n > best.n || (n === best.n && s.last > best.last))) best = { n, last: s.last, label: s.label };
-    });
-    if (best) return best.label;
-    const w = KIND_WORDS.find(([re]) => re.test(t)), l = w && ls.find(x => w[1].test(x.name));
-    return l ? l.id : (ls.find(x => t.includes(x.name)) || {}).id || '';
-  }
-
-
   function colorRow(d) {
     const ls = labelsOf(d.cid);
     if (ls.length) {
@@ -2070,7 +2052,6 @@
       if (x.allDay != null) d.allDay = x.allDay;
       d.more = d.more.filter(k => k !== d.day);
     }
-    if (!d.kset) d.label = guessKind(d);
     drawSheet(); updateDraft();
   }
   // 名前の欄から離れた：読み取った部分を名前から外して確定する（「名前にもどす」で戻せる）
@@ -2398,8 +2379,8 @@
     if (k !== 'unread') commitTitle();   // 書きかけの名前を先に確定する
     const v = b.dataset.v;
     if (k === 'dur') { [d.a, d.b] = clampDay(d.a, d.a + +v); d.tset = true; d.read = d.undo = null; }
-    else if (k === 'label') { d.label = d.label === v && d.mode === 'add' ? '' : v; d.color = ''; d.kset = true; }
-    else if (k === 'color') { d.color = v; d.label = ''; d.kset = true; }
+    else if (k === 'label') { d.label = d.label === v && d.mode === 'add' ? '' : v; d.color = ''; }
+    else if (k === 'color') { d.color = v; d.label = ''; }
     else if (k === 'unread') {   // 読み取りを取り消して、書いたとおりの名前にする
       const u = d.undo || { raw: d.raw, base: d.base };
       Object.assign(d, u.base, { title: String(u.raw).trim(), raw: null, base: null, undo: null, read: null, noread: true });
@@ -2428,7 +2409,7 @@
       if (!s) return;
       d.title = s.title; d.picked = true;
       if ((S.settings.gcal.read || []).some(c => c.id === s.cid)) d.cid = s.cid;
-      d.label = s.cid === d.cid ? s.label : ''; d.color = s.cid === d.cid ? s.color : ''; d.kset = true;
+      d.label = s.cid === d.cid ? s.label : ''; d.color = s.cid === d.cid ? s.color : '';
       if (!d.tset) {   // 時間を自分で決めていなければ、いつもの長さ（始まりが近ければ、いつもの時刻）にする
         d.allDay = !!s.allDay;
         const a = s.usual != null && Math.abs(s.usual - d.a) <= 45 ? s.usual : d.a;
@@ -2476,7 +2457,7 @@
     else if (k === 'end') { if (!t.value) return; const e1 = toMin(t.value); d.b = e1 > d.a ? e1 : Math.min(24 * 60 - 5, d.a + 30); d.tset = true; }
     if (k === 'start' || k === 'end') { clearTimeout(timeTimer); timeTimer = setTimeout(timeDone, 700); return; }
     if (k === 'date') d.read = d.undo = null;
-    else if (k === 'cal') { d.cid = t.value; d.label = ''; d.color = ''; d.kset = false; d.label = guessKind(d); }
+    else if (k === 'cal') { d.cid = t.value; d.label = ''; d.color = ''; }
     else if (k === 'repeatend') { d.repeatEnd = t.value; if (t.value === 'date' && !d.repeatUntil) d.repeatUntil = SEM_END < d.day ? d.day : SEM_END; }
     else if (k === 'repeatuntil') { if (!t.value) return; d.repeatUntil = t.value < d.day ? d.day : t.value; }
     else return;
