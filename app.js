@@ -413,7 +413,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v169';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v170';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1777,71 +1777,6 @@
   };
   const repeatName = d => (!d.repeat ? '' : repeatOpts(parse(d.day)).find(([v]) => v === d.repeat)[1] + (byWeekday(d) ? ` ${WD_ORDER.filter(x => (d.rdays || []).includes(x)).map(x => DAYS[x]).join('・')}曜` : ''));
 
-  // ---------- 名前の欄に書いた日付・時間を読み取る（「塾 18-21」「明日 15時 美容院」「毎週火曜 3限 英語」） ----------
-  const PERIODS = [[530, 620], [630, 720], [780, 870], [880, 970], [980, 1070], [1080, 1170]];   // 大学の1限〜6限
-  function readEntry(raw, base, now) {
-    let o = String(raw);
-    // 数字と記号だけ半角にして探す（1文字ずつ置き換えるので、元の文字と位置がずれない）
-    let s = o.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/：/g, ':').replace(/／/g, '/').replace(/[～〜~－–]/g, '-').replace(/　/g, ' ');
-    const out = {};
-    const eat = (re, fn) => {   // 1つ目のかっこは、残す文字（直前の区切り）
-      const m = re.exec(s);
-      if (!m || fn(m) === false) return false;
-      const i = m.index + m[1].length, j = m.index + m[0].length;
-      s = `${s.slice(0, i)} ${s.slice(j)}`; o = `${o.slice(0, i)} ${o.slice(j)}`;
-      return true;
-    };
-    const W = '日月火水木金土', wd = c => W.indexOf(c), day0 = parse(base.day);
-    eat(/(^|[\s,、])毎週\s*([日月火水木金土](?:[・,、と]?[日月火水木金土])*)(?:曜日?)?[にの]?(?=$|[\s,、\d])/, m => {
-      out.repeat = 'weekly'; out.rdays = [...new Set([...m[2]].filter(c => wd(c) >= 0).map(wd))];
-      out.day = Array.from({ length: 7 }, (_, i) => addDays(day0, i)).find(x => out.rdays.includes(x.getDay()));
-    }) || eat(/(^|[\s,、])(毎日|平日)(?=$|[\s,、\d])/, m => { out.repeat = m[2] === '毎日' ? 'daily' : 'weekdays'; });
-    if (!out.day) {
-      eat(/(^|[\s,、])(今日|明日|あした|明後日|あさって)(?:[にの](?=\d)|(?=$|[\s,、\d]))/, m => { out.day = addDays(now, { 今日: 0, 明日: 1, あした: 1, 明後日: 2, あさって: 2 }[m[2]]); })
-      || eat(/(^|[\s,、])(今週|来週|再来週)の?([日月火水木金土])(?:曜日?)?[にの]?(?=$|[\s,、\d])/, m => { out.day = addDays(monday(now), { 今週: 0, 来週: 7, 再来週: 14 }[m[2]] + (wd(m[3]) + 6) % 7); })
-      || eat(/(^|[\s,、])([日月火水木金土])曜日?[にの]?(?=$|[\s,、\d])/, m => { out.day = addDays(monday(day0), (wd(m[2]) + 6) % 7); })
-      || eat(/(^|[\s,、])(\d{1,2})(?:\/(\d{1,2})|月(\d{1,2})日)(?:\([日月火水木金土]\))?[にの]?(?=$|[\s,、\d日月火水木金土])/, m => {
-        const mo = +m[2], da = +(m[3] || m[4]);
-        let x = new Date(now.getFullYear(), mo - 1, da);
-        if (x.getMonth() !== mo - 1 || x.getDate() !== da) return false;
-        if (diff(now, x) < -60) x = new Date(now.getFullYear() + 1, mo - 1, da);   // ずっと前の日付は、来年のこと
-        out.day = x;
-      });
-    }
-    // 1時〜5時は、ことわりがなければ午後（カレンダーは6時から）
-    const hour = (ap, h, mi) => (ap === '午前' ? h : ap === '午後' ? (h < 12 ? h + 12 : h) : h >= 1 && h < 6 ? h + 12 : h) * 60 + mi;
-    const mins = (c, half, m) => (half ? 30 : +(c || m || 0));
-    const T = '(\\d{1,2})(?::(\\d{2})|時(?!間)(?:(半)|(\\d{1,2})分)?)?';
-    if (!eat(/(^|[^\d])([1-6])限[にの]?(?=$|[\s,、])/, m => { [out.a, out.b] = PERIODS[+m[2] - 1]; })
-      && !eat(new RegExp(`(^|[^\\d:/.])(午前|午後)?${T}\\s*(?:-|ー|から)\\s*(午前|午後)?${T}(?:まで)?(?![\\d:/時])`), m => {
-        const mk = m[4] || m[5] || m[6] || m[9] || m[10] || m[11] || /時/.test(m[0]);
-        if (!mk && (!/^\s?$/.test(m[1]) || !/^(\s|$)/.test(s.slice(m.index + m[0].length)) || +m[3] < 6)) return false;   // 「3-4章」「Ch1-2」は時間ではない
-        const a = hour(m[2], +m[3], mins(m[4], m[5], m[6]));
-        let b = (m[7] === '午後' && +m[8] < 12 ? +m[8] + 12 : +m[8]) * 60 + mins(m[9], m[10], m[11]);
-        if (b <= a) b += 720;
-        if (a >= 1440 || b > 1440 || b <= a || mins(m[4], m[5], m[6]) > 59 || mins(m[9], m[10], m[11]) > 59) return false;
-        out.a = a; out.b = b;
-      })) {
-      eat(/(^|[^\d:/.])(午前|午後)?(\d{1,2})(?::(\d{2})|時(?!間)(?:(半)|(\d{1,2})分)?)(から|まで|に|-)?(?!\d)/, m => {
-        const t = hour(m[2], +m[3], mins(m[4], m[5], m[6]));
-        if (t >= 1440 || mins(m[4], m[5], m[6]) > 59) return false;
-        if (m[7] === 'まで') out.b = t; else out.a = t;
-      });
-    }
-    if (out.a == null || out.b == null) eat(/(^|[\s,、])(?:(\d{1,2})(\.5)?時間(半)?|(\d{2,3})分)(?=$|[\s,、])/, m => { out.dur = m[5] ? +m[5] : +m[2] * 60 + (m[3] || m[4] ? 30 : 0); });
-    if (out.a == null) eat(/(^|[\s,、])(終日)(?=$|[\s,、])/, () => { out.allDay = true; });
-    if (!Object.keys(out).length) return null;
-    const len = out.dur || base.b - base.a;
-    if (out.a != null || out.b != null || out.dur) {
-      if (out.a == null && out.b != null) out.a = base.a < out.b ? (out.dur ? out.b - out.dur : base.a) : out.b - len;
-      if (out.a == null) out.a = base.a;
-      if (out.b == null) out.b = out.a + len;
-      out.time = true; out.allDay = false;
-    }
-    if (out.day) out.day = ymd(out.day);
-    out.title = o.replace(/\s+/g, ' ').replace(/^[\s,、]+|[\s,、]+$/g, '');
-    return out;
-  }
   const ICON = {
     back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
     fwd: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
@@ -1921,12 +1856,6 @@
   const suggHtml = d => {
     const l = d.mode === 'edit' || d.picked ? [] : suggestions(d.title || '');
     return !l.length ? '' : `<span class="es-cap">${(d.title || '').trim() ? '前の予定から' : 'よく使う'}</span><div class="es-chips">${l.map(s => `<button type="button" class="es-chip sugg" data-es="sugg" data-v="${esc(s.title)}" style="--c:${esc(draftColor(s))}"><i></i><span>${esc(s.title)}</span></button>`).join('')}</div>`;
-  };
-  // 書いた日付・時間を読み取ったときの一言（もどせる）
-  const readHtml = d => {
-    if (!d.read) return '';
-    const x = [d.repeat && d.read.repeat ? repeatName(d) : d.read.day ? mdw(parse(d.day)) : '', d.allDay ? (d.read.allDay ? '終日' : '') : d.read.time ? hmLabel(d.a, d.b) : ''].filter(Boolean).join(' ');
-    return `<span><b>${x}</b> にしました</span><button type="button" data-es="unread">名前にもどす</button>`;
   };
   // ほかの日にも同じ予定を入れる：小さいカレンダーで日を選ぶ
   function daysHtml(d) {
@@ -2009,8 +1938,7 @@
       </div>
       <div class="es-body">
         ${n ? `<button type="button" class="es-stk-go" data-es="stk">${icon('stock')}<span>貯めたコマを入れる</span><b class="num">${n}</b></button>` : ''}
-        <input class="es-title" name="es-title" aria-label="名前" placeholder="${edit ? '名前' : '塾 18-21　明日 15時 美容院'}" value="${esc(d.raw ?? d.title ?? '')}" autocomplete="off" enterkeyhint="done">
-        <div class="es-read" aria-live="polite">${readHtml(d)}</div>
+        <input class="es-title" name="es-title" aria-label="名前" placeholder="名前" value="${esc(d.title || '')}" autocomplete="off" enterkeyhint="done">
         <div class="es-sugg">${suggHtml(d)}</div>
         <div class="es-rest">${restHtml()}</div>
       </div>`;
@@ -2020,9 +1948,8 @@
   function drawSheet() {
     const scroll = $scroll.scrollTop, d = ui.draft;
     if (!d.stk && drawnFor === d && $scroll.querySelector('.es-rest')) {   // 名前の欄は作り直さない（書いている途中の文字や変換を消さない）
-      const ti = $scroll.querySelector('.es-title'), v = d.raw ?? d.title ?? '';
+      const ti = $scroll.querySelector('.es-title'), v = d.title || '';
       if (ti.value !== v) ti.value = v;
-      $scroll.querySelector('.es-read').innerHTML = readHtml(d);
       $scroll.querySelector('.es-sugg').innerHTML = suggHtml(d);
       $scroll.querySelector('.es-rest').innerHTML = restHtml();
       $scroll.querySelector('[data-es=save]').textContent = saveLabel(d);
@@ -2030,39 +1957,6 @@
     $sheet.classList.toggle('is-allday', !!(d && d.allDay));   // 終日なら時刻の欄・長さボタンをたたむ
     $scroll.scrollTop = scroll;
     placeSoon(true);
-  }
-
-  // 名前の欄に書いた日付・時間を予定に入れる。書いている間は、書き始める前の日時（d.base）から毎回読み直す
-  let readTimer = 0;
-  const BASE_KEYS = ['day', 'a', 'b', 'allDay', 'repeat', 'rdays', 'tset'];
-  function readTitle() {
-    clearTimeout(readTimer);
-    const d = ui.draft;
-    if (!d || d.mode !== 'add' || d.raw == null || d.readRaw === d.raw) return;   // もう読み取ってあれば描き直さない（次に押した欄が作り直されて、押したことが消えないように）
-    d.readRaw = d.raw;
-    if (!d.base) d.base = Object.fromEntries(BASE_KEYS.map(k => [k, d[k]]));
-    Object.assign(d, d.base);
-    d.open.rep = !!d.repeat;
-    const x = d.noread ? null : readEntry(d.raw, d.base, today());
-    d.title = x ? x.title : d.raw.trim(); d.read = x;
-    if (x) {
-      if (x.day) { d.day = x.day; if (d.rdays) d.rdays = [parse(x.day).getDay()]; }
-      if (x.repeat) { d.repeat = x.repeat; d.rdays = x.rdays || [parse(d.day).getDay()]; d.open.rep = true; d.open.days = false; d.more = []; }
-      if (x.time) { [d.a, d.b] = clampDay(x.a, x.b); d.tset = true; }
-      if (x.allDay != null) d.allDay = x.allDay;
-      d.more = d.more.filter(k => k !== d.day);
-    }
-    drawSheet(); updateDraft();
-  }
-  // 名前の欄から離れた：読み取った部分を名前から外して確定する（「名前にもどす」で戻せる）
-  function commitTitle() {
-    const d = ui.draft;
-    if (!d || d.raw == null) return;
-    readTitle();
-    d.undo = d.read ? { raw: d.raw, base: d.base } : null;
-    d.raw = null; d.base = null; d.readRaw = null;
-    const ti = $sheet.querySelector('.es-title');
-    if (ti && ti.value !== d.title) ti.value = d.title;
   }
 
   // 日を変えたとき：「ほかの日」と、くり返す曜日を合わせる
@@ -2113,7 +2007,6 @@
     clearTimeout(timeTimer); timeTimer = 0;
     const d = ui.draft;
     if (!d) return;
-    d.read = d.undo = null; $sheet.querySelector('.es-read').innerHTML = '';   // 手で直したら「〜にしました」は消す
     if (left) left.value = hhmm(left.dataset.es === 'start' ? d.a : d.b);
     updateDraft();
     placeSheet(); revealDraft();
@@ -2257,8 +2150,8 @@
   function closeSheet(force) {
     if (!sheetOpen()) return true;
     const d = ui.draft;
-    if (!force && d && d.mode === 'add' && (d.title || d.raw || d.loc || d.desc) && !confirm('この予定は保存されていません。破棄しますか？')) return false;
-    ui.draft = null; drawnFor = null; clearTimeout(readTimer);
+    if (!force && d && d.mode === 'add' && (d.title || d.loc || d.desc) && !confirm('この予定は保存されていません。破棄しますか？')) return false;
+    ui.draft = null; drawnFor = null;
     $sheet.close();
     $arrow.hidden = true;
     document.body.classList.remove('sheet-open');
@@ -2313,7 +2206,6 @@
     render(); drawSheet(); updateDraft();
   }
   function saveSheet() {
-    commitTitle();
     const d = ui.draft;
     if (!d || d.stk) return;
     const title = (d.title || '').trim();
@@ -2366,7 +2258,7 @@
     if (!d) return;
     if (k === 'close') { closeSheet(); return; }
     if (k === 'save') { saveSheet(); return; }
-    if (k === 'stk') { commitTitle(); d.stk = d.b - d.a; [d.a, d.b] = clampDay(d.a, d.a + POMO); drawSheet(); updateDraft(); return; }
+    if (k === 'stk') { d.stk = d.b - d.a; [d.a, d.b] = clampDay(d.a, d.a + POMO); drawSheet(); updateDraft(); return; }
     if (k === 'stkback') { [d.a, d.b] = clampDay(d.a, d.a + d.stk); d.stk = 0; drawSheet(); updateDraft(); return; }
     if (k === 'stkput') { putStock(d, b.dataset.v); return; }
     if (k === 'delete') {
@@ -2376,16 +2268,10 @@
       extOps([{ op: 'xdel', cid: e.cid, eid: e.eid, start: e.start }], () => { e._gone = true; }, '削除しました');
       return;
     }
-    if (k !== 'unread') commitTitle();   // 書きかけの名前を先に確定する
     const v = b.dataset.v;
-    if (k === 'dur') { [d.a, d.b] = clampDay(d.a, d.a + +v); d.tset = true; d.read = d.undo = null; }
+    if (k === 'dur') { [d.a, d.b] = clampDay(d.a, d.a + +v); d.tset = true; }
     else if (k === 'label') { d.label = d.label === v && d.mode === 'add' ? '' : v; d.color = ''; }
     else if (k === 'color') { d.color = v; d.label = ''; }
-    else if (k === 'unread') {   // 読み取りを取り消して、書いたとおりの名前にする
-      const u = d.undo || { raw: d.raw, base: d.base };
-      Object.assign(d, u.base, { title: String(u.raw).trim(), raw: null, base: null, undo: null, read: null, noread: true });
-      d.open.rep = !!d.repeat;
-    }
     else if (k === 'open') {
       d.open[v] = true;
       if (v === 'rep') { d.repeat = 'weekly'; d.rdays = [parse(d.day).getDay()]; }
@@ -2422,25 +2308,23 @@
     const t = ev.target, d = ui.draft;
     if (!d) return;
     if (t.classList.contains('es-title')) {
-      if (d.mode === 'edit') d.title = t.value;
-      else {   // 手が止まったら、書いた日付・時間を読み取る
-        d.raw = t.value; d.picked = false; d.undo = null;
-        if (!t.value) d.noread = false;
-        clearTimeout(readTimer);
-        if (ev.isComposing) return;
-        readTimer = setTimeout(readTitle, 280);
-        return;
-      }
+      d.title = t.value; d.picked = false;
       updateDraft();
+      if (!ev.isComposing) suggNow();
     } else if (t.dataset.es === 'loc') d.loc = t.value;
     else if (t.dataset.es === 'desc') d.desc = t.value;
   });
-  $sheet.addEventListener('compositionend', ev => { if (ev.target.classList.contains('es-title') && ui.draft && ui.draft.mode === 'add') { ui.draft.raw = ev.target.value; clearTimeout(readTimer); readTimer = setTimeout(readTitle, 280); } });
-  $sheet.addEventListener('focusout', ev => { if (ev.target.classList.contains('es-title')) commitTitle(); else if (timeTimer && /^(start|end)$/.test(ev.target.dataset.es || '')) timeDone(ev.target); });
+  $sheet.addEventListener('compositionend', ev => { if (ev.target.classList.contains('es-title')) suggNow(); });
+  function suggNow() {   // 書いた名前に合わせて、前の予定の候補だけ入れ替える
+    const d = ui.draft, el = $scroll.querySelector('.es-sugg');
+    if (!d || !el) return;
+    const h = suggHtml(d);
+    if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; placeSoon(true); }
+  }
+  $sheet.addEventListener('focusout', ev => { if (timeTimer && /^(start|end)$/.test(ev.target.dataset.es || '')) timeDone(ev.target); });
   $sheet.addEventListener('change', ev => {
     const t = ev.target, d = ui.draft, k = t.dataset.es;
     if (!d || !k) return;
-    commitTitle();
     if (k === 'allday') {
       // 吹き出しの上端をその場に止め（スイッチが指から離れないように）、時刻の欄・長さボタンを下からなめらかにたたむ
       d.pin = d.pin || { top: (parseFloat($sheet.style.top) || 0) + SHEET_PAD, left: (parseFloat($sheet.style.left) || 0) + SHEET_PAD };   // 置いた位置（出てくる動きの途中の見た目ではなく）
@@ -2456,11 +2340,10 @@
     else if (k === 'start') { if (!t.value) return; [d.a, d.b] = clampDay(toMin(t.value), toMin(t.value) + (d.b - d.a)); d.tset = true; }   // 長さはそのまま
     else if (k === 'end') { if (!t.value) return; const e1 = toMin(t.value); d.b = e1 > d.a ? e1 : Math.min(24 * 60 - 5, d.a + 30); d.tset = true; }
     if (k === 'start' || k === 'end') { clearTimeout(timeTimer); timeTimer = setTimeout(timeDone, 700); return; }
-    if (k === 'date') d.read = d.undo = null;
-    else if (k === 'cal') { d.cid = t.value; d.label = ''; d.color = ''; }
+    if (k === 'cal') { d.cid = t.value; d.label = ''; d.color = ''; }
     else if (k === 'repeatend') { d.repeatEnd = t.value; if (t.value === 'date' && !d.repeatUntil) d.repeatUntil = SEM_END < d.day ? d.day : SEM_END; }
     else if (k === 'repeatuntil') { if (!t.value) return; d.repeatUntil = t.value < d.day ? d.day : t.value; }
-    else return;
+    else if (k !== 'date') return;
     drawSheet(); updateDraft(); revealDraft();
   });
   $sheet.addEventListener('keydown', ev => {
@@ -2669,7 +2552,7 @@
     if (!el || !cell) return;
     e.stopImmediatePropagation(); e.preventDefault();
     let a, b, ev2 = null;
-    if (h.dataset.rz === 'draft') { if (!ui.draft) return; commitTitle(); a = ui.draft.a; b = ui.draft.b; }
+    if (h.dataset.rz === 'draft') { if (!ui.draft) return; a = ui.draft.a; b = ui.draft.b; }
     else {
       ev2 = ((extCache[el.dataset.k] || {}).events || [])[+el.dataset.n];
       if (!ev2) return;
@@ -2720,7 +2603,6 @@
     mv = { id: e.pointerId, mouse: e.pointerType === 'mouse', x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, active: false };
   });
   function mvStart() {
-    commitTitle();
     const d = ui.draft, cell = $view.querySelector('.cal-body .col');
     if (!d || !cell) { mv = null; return; }
     mv.active = true;
@@ -2792,7 +2674,6 @@
     else {
       if (d.day !== from.day) dayMoved(d);
       if (d.a !== from.a || d.allDay !== from.allDay) d.tset = true;
-      d.read = d.undo = null;
     }
     render(); drawSheet(); updateDraft();
   };
