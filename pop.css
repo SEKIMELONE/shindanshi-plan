@@ -161,8 +161,6 @@
 [data-design="pop"] .field input:focus, [data-design="pop"] .field textarea:focus, [data-design="pop"] .field select:focus { outline: 3px solid var(--sun); outline-offset: 0; border-color: var(--ink); }
 [data-design="pop"] .sticky-actions { border-color: var(--ink); border-width: 2px; }
 [data-design="pop"] .check-row input { accent-color: var(--accent); }
-[data-design="pop"] .lb-opt { border: 2px solid var(--ink); }
-[data-design="pop"] .sw-opt input:checked + i { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
 
 /* 予定を入れるポップアップ */
 [data-design="pop"] .evsheet { animation: pop-in .26s var(--spring); }

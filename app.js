@@ -413,7 +413,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v170';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v171';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1616,7 +1616,7 @@
     return GCAL_HEX[e.color] || (/^#[0-9a-f]{6}$/i.test(e.ccol || '') ? e.ccol : '');
   };
   // 下の端を引っぱって長さを変えられる予定：時間つきで、同じ日のうちに終わるもの
-  const resizable = x => x.a != null && x.e.eid && !x.e.allDay && new Date(x.e.start).toDateString() === new Date(x.e.end - 1).toDateString();
+  const resizable = x => x.a != null && canWrite(x.e) && !x.e.allDay && new Date(x.e.start).toDateString() === new Date(x.e.end - 1).toDateString();
   const DRAFT = '.ev.ed';   // 吹き出しが指す予定（書いている途中の新しい予定と、直している予定）
   const RZ_DRAFT = '<i class="rz up" data-rz="draft" data-edge="top"></i><i class="rz" data-rz="draft"></i>';
   // 予定の位置と高さ（週と1日の画面の、ふつうの予定と同じ決め方）
@@ -1629,7 +1629,7 @@
     if (col) style = `${style};--c:${col}`;
     const e = x.e, when = e.allDay ? '終日' : `${msHm(e.start)}〜${msHm(e.end)}`;
     const shown = ymd(addDays(parse(x.key), x.col));
-    const move = e.eid ? `data-movable="1" data-ext="1" data-day="${shown}" data-a="${x.a ?? ''}" data-dur="${x.a == null ? 0 : x.b - x.a}" data-allday="${x.a == null ? 1 : 0}"` : '';
+    const move = canWrite(e) ? `data-movable="1" data-ext="1" data-day="${shown}" data-a="${x.a ?? ''}" data-dur="${x.a == null ? 0 : x.b - x.a}" data-allday="${x.a == null ? 1 : 0}"` : '';
     const d = ui.draft, editing = d && d.mode === 'edit' && d.key === x.key && d.n === x.n;
     const stay = editing && d.day === d.orig.day && d.allDay === d.orig.allDay;   // 日は変えていない：この予定そのものを、形はそのままで色だけ濃くする
     const ed = stay && d.day === shown;
@@ -1648,85 +1648,37 @@
   const monday = d => addDays(d, -((d.getDay() + 6) % 7));
 
   // 先に画面を変えてから送り、終わったら Google カレンダーから読み直して合わせる
+  // 入れたばかりの予定（body.add）は、Google から番号（eid）が返るまで数秒かかる。その間に直したり動かしたりしたら、番号が返ってから続けて送る（body.of）
+  const pend = new WeakMap();
+  const canWrite = e => !!e.eid || pend.has(e);
   async function extOps(ops, optimistic, okMsg) {
     extOpN++; extGen++;
+    const done = [];
+    ops.forEach(b => { if (b.add) pend.set(b.add, new Promise(res => done.push(res))); });
     if (optimistic) { optimistic(); render(); }
     try {
-      for (const body of ops) await gcalPost(body);
+      for (const { add, of, ...body } of ops) {
+        if (of && !of.eid) await pend.get(of);
+        if (of) body.eid = of.eid;
+        if (of && !body.eid) throw new Error('予定がまだ入っていません');
+        const j = await gcalPost(body);
+        if (add) { add.eid = j.eid; done.shift()(); }
+      }
       if (okMsg) toast(okMsg);
     } catch (e) {
       toast(`うまくいきませんでした：${e.message || e}`);
     }
+    done.forEach(res => res());
     extOpN--; extGen++;
     Object.values(extCache).forEach(c => { c.at = 0; });
-    if (!$dlg.open && !drag) render();
+    if (!$dlg.open) renderFree();
   }
-
-  // 予定の色を選ぶ欄（Googleカレンダーの11色）。cur は今の色の番号（カレンダーの色のままなら空）
-  // Apps Script では「カレンダーの色」に戻せないので、その選択肢は今カレンダーの色のときだけ出す
-  const colorPick = (cur, base) => `<div class="field"><span>色</span><div class="swatches" role="radiogroup" aria-label="予定の色">
-    ${cur ? '' : `<label class="sw-opt" title="カレンダーの色のまま"><input type="radio" name="xcol" value="" checked><i style="--c:${base || 'var(--border)'}"></i></label>`}
-    ${GCAL_COLORS.filter(([v]) => GCAL_HEX[v]).map(([v, nm]) => `<label class="sw-opt" title="${nm}"><input type="radio" name="xcol" value="${v}" ${cur === v ? 'checked' : ''}><i style="--c:${GCAL_HEX[v]}"></i></label>`).join('')}
-    </div></div>`;
-  const pickedColor = () => { const r = $form.querySelector('[name=xcol]:checked'); return r ? r.value : ''; };
-  // 色に名前を付けてあるカレンダーは、名前つきの色から選ぶ（名前のある色を先に、ない色は丸だけ）
-  const labelPick = (cid, cur) => {
-    const ls = labelsOf(cid);
-    if (!ls.length) return '';
-    const named = ls.filter(l => l.name), plain = ls.filter(l => !l.name);
-    const opt = l => `<label class="${l.name ? 'lb-opt' : 'sw-opt'}" title="${esc(l.name || l.color)}"><input type="radio" name="xlab" value="${esc(l.id)}" ${cur === l.id ? 'checked' : ''}><i style="--c:${esc(l.color)}"></i>${l.name ? `<span>${esc(l.name)}</span>` : ''}</label>`;
-    return `<div class="field"><span>色</span>
-      ${named.length ? `<div class="labels" role="radiogroup" aria-label="名前つきの色">${named.map(opt).join('')}</div>` : ''}
-      <div class="swatches" role="radiogroup" aria-label="ほかの色">${plain.map(opt).join('')}</div></div>`;
-  };
-  const pickedLabel = () => { const r = $form.querySelector('[name=xlab]:checked'); return r ? r.value : ''; };
-  const pickFor = (cid, e) => labelsOf(cid).length ? labelPick(cid, e ? e.label || '' : '') : colorPick(e ? e.color || '' : '', e && /^#/.test(e.ccol || '') ? e.ccol : '');
 
   function openExt(key, n) {
     const e = ((extCache[key] || {}).events || [])[n];
     if (!e) return;
-    if (e.eid) { openEdit(key, n); return; }   // 書き換えられる予定は、追加と同じシートで直す
-    const s0 = new Date(e.start), canEdit = !!e.eid;
-    const sMin = s0.getHours() * 60 + s0.getMinutes(), len = Math.round((e.end - e.start) / 60000);
-    openDlg(`<h2>予定</h2>
-      <label class="field"><span>名前</span><input name="xt" value="${esc(e.title)}" ${canEdit ? '' : 'disabled'}></label>
-      <div class="row2">
-        <label class="field"><span>日付</span><input name="xd" type="date" value="${ymd(s0)}" ${canEdit ? '' : 'disabled'}></label>
-        <label class="field"><span>カレンダー</span><input value="${esc(e.cal)}" disabled></label>
-      </div>
-      ${e.allDay ? '<p class="small muted">終日の予定</p>' : `<div class="row2">
-        <label class="field"><span>開始</span><input name="xs" type="time" step="300" value="${hhmm(sMin)}" ${canEdit ? '' : 'disabled'}></label>
-        <label class="field"><span>終了</span><input name="xe" type="time" step="300" value="${hhmm(Math.min(24 * 60 - 1, sMin + len))}" ${canEdit ? '' : 'disabled'}></label></div>`}
-      ${canEdit ? pickFor(e.cid, e) : ''}
-      ${e.rec ? '<p class="small faint">変更・削除は、この回だけ</p>' : ''}
-      ${canEdit ? '' : '<p class="small warn">編集するには Apps Script を最新にしてください。</p>'}
-      <div class="dlg-actions">${canEdit ? '<button class="btn ghost danger" data-dlg="xdel" type="button">削除</button>' : ''}<span class="spacer"></span>
-        <button class="btn" data-dlg="cancel" type="button">閉じる</button>${canEdit ? '<button class="btn primary" type="submit">保存</button>' : ''}</div>`, act => {
-      if (act === 'xdel') {
-        if (!confirm(`「${e.title}」を Google カレンダーから削除します。`)) return false;
-        extOps([{ op: 'xdel', cid: e.cid, eid: e.eid, start: e.start }], () => { e._gone = true; }, '削除しました');
-        return;
-      }
-      if (act !== 'save' || !canEdit) return;
-      const title = fval('xt').trim() || e.title, d = parse(fval('xd'));
-      if (isNaN(d)) { toast('日付を入れてください'); return false; }
-      let ns, ne;
-      if (e.allDay) { ns = atMin(d, 0); ne = ns + (e.end - e.start); }
-      else {
-        const a = toMin(fval('xs')), b = toMin(fval('xe'));
-        if (!(b > a)) { toast('終了は開始より後にしてください'); return false; }
-        ns = atMin(d, a); ne = atMin(d, b);
-      }
-      const ops = [];
-      if (title !== e.title) ops.push({ op: 'xedit', cid: e.cid, eid: e.eid, start: e.start, title });
-      const color = pickedColor(), label = pickedLabel();
-      // 「カレンダーの色」に戻すことは Apps Script ではできないので、色を選んだときだけ送る
-      if (label && label !== (e.label || '')) ops.push({ op: 'xlabel', cid: e.cid, eid: e.eid, start: e.start, label });
-      else if (color && color !== (e.color || '')) ops.push({ op: 'xcolor', cid: e.cid, eid: e.eid, start: e.start, color });
-      if (ns !== e.start || ne !== e.end) ops.push({ op: 'xmove', cid: e.cid, eid: e.eid, start: e.start, newStart: ns, newEnd: ne });
-      if (!ops.length) return;
-      extOps(ops, () => { e.title = title; e.start = ns; e.end = ne; if (label) e.label = label; else if (color) e.color = color; }, '変更しました');
-    });
+    if (canWrite(e)) { openEdit(key, n); return; }
+    extCache[key].at = 0; extEnsure(weekDaysOf(parse(key)));   // 番号のない予定（送れなかったものなど）は、読み直す
   }
 
   // ---------- 予定を入れる・直す画面（予定の横に出す吹き出し） ----------
@@ -2214,10 +2166,9 @@
     const span = x => (d.allDay ? { start: atMin(x, 0), end: atMin(addDays(x, 1), 0) } : { start: atMin(x, d.a), end: atMin(x, d.b) });
     const { start, end } = span(parse(d.day));
     const data = { cid: d.cid, title, allDay: d.allDay, color: d.color, label: d.label, loc: d.loc, desc: d.desc };
-    const put = days => {   // 送る前に、画面の上に先に出しておく
-      const cal = (S.settings.gcal.read || []).find(c => c.id === d.cid);
-      days.forEach(x => { const c = extCache[ymd(monday(x))]; if (c) c.events.push({ ...data, ...span(x), cal: cal ? cal.name : '', ccol: calColor(d.cid) }); });
-    };
+    const cal = (S.settings.gcal.read || []).find(c => c.id === d.cid);
+    const newEv = x => ({ ...data, ...span(x), cal: cal ? cal.name : '', ccol: calColor(d.cid) });
+    const put = evs => evs.forEach(e => { const c = extCache[ymd(monday(new Date(e.start)))]; if (c) c.events.push(e); });   // 送る前に、画面の上に先に出しておく
     if (d.mode === 'add') {
       S.settings.gcal.addCal = d.cid; persist();
       // くり返し：終わりの日はその日の終わりまで含める
@@ -2226,12 +2177,13 @@
       const days = repeat ? repeatStarts(d) : [d.day, ...d.more].sort().map(parse);
       const note = repeat ? `（${repeatName(d)}${untilDay ? `、${md(parse(untilDay))}まで` : ''}）` : days.length > 1 ? `（${days.length}日分）` : `（${mdw(days[0])}${d.allDay ? '' : ` ${hm(d.a)}`}）`;
       closeSheet(true);
-      extOps(days.map(x => ({ op: 'xadd', ...data, ...span(x), repeat })), () => put(days), `「${title}」を追加しました${note}`);
+      const evs = days.map(newEv);
+      extOps(days.map((x, i) => ({ op: 'xadd', ...data, ...span(x), repeat, add: evs[i] })), () => put(evs), `「${title}」を追加しました${note}`);
       return;
     }
     const e = ((extCache[d.key] || {}).events || [])[d.n];
     if (!e) { closeSheet(true); return; }
-    const o = d.orig, ops = [], edit = { cid: e.cid, eid: e.eid, start: e.start };
+    const o = d.orig, ops = [], edit = { cid: e.cid, of: e, start: e.start };
     const tt = title || e.title, ch = {};
     if (tt !== o.title) ch.title = tt;
     if ((d.loc || '') !== o.loc) ch.loc = d.loc || '';
@@ -2241,11 +2193,12 @@
     else if (d.color && d.color !== o.color) ops.push({ op: 'xcolor', ...edit, color: d.color });
     if (start !== e.start || end !== e.end) ops.push({ op: 'xmove', ...edit, newStart: start, newEnd: end });
     const copies = [...d.more].sort().map(parse);
-    copies.forEach(x => ops.push({ op: 'xadd', ...data, title: tt, ...span(x), repeat: null }));
+    const evs = copies.map(x => ({ ...newEv(x), title: tt }));
+    copies.forEach((x, i) => ops.push({ op: 'xadd', ...data, title: tt, ...span(x), repeat: null, add: evs[i] }));
     closeSheet(true);
     if (!ops.length) return;
     extOps(ops, () => {
-      put(copies);
+      put(evs);
       Object.assign(e, { title: tt, start, end, allDay: d.allDay, loc: d.loc, desc: d.desc });
       if (d.label) e.label = d.label; else if (d.color) e.color = d.color;
     }, copies.length ? `保存して、ほか${copies.length}日にもコピーしました` : '変更しました');
@@ -2265,7 +2218,7 @@
       const e = ((extCache[d.key] || {}).events || [])[d.n];
       if (!e || !confirm(`「${e.title}」を Google カレンダーから削除します。`)) return;
       closeSheet(true);
-      extOps([{ op: 'xdel', cid: e.cid, eid: e.eid, start: e.start }], () => { e._gone = true; }, '削除しました');
+      extOps([{ op: 'xdel', cid: e.cid, of: e, start: e.start }], () => { e._gone = true; }, '削除しました');
       return;
     }
     const v = b.dataset.v;
@@ -2589,7 +2542,7 @@
     if (r.kind === 'draft') { if (ok) drawSheet(); updateDraft(); return; }
     if (!ok || (r.a === r.a0 && r.b === r.b0)) { render(); return; }
     const e2 = r.ev, ns = e2.start + (r.a - r.a0) * 60000, ne = e2.start + (r.b - r.a0) * 60000;
-    extOps([{ op: 'xmove', cid: e2.cid, eid: e2.eid, start: e2.start, newStart: ns, newEnd: ne }], () => { e2.start = ns; e2.end = ne; }, `「${e2.title}」を ${hm(r.a)}〜${hm(r.b)} にしました`);
+    extOps([{ op: 'xmove', cid: e2.cid, of: e2, start: e2.start, newStart: ns, newEnd: ne }], () => { e2.start = ns; e2.end = ne; }, `「${e2.title}」を ${hm(r.a)}〜${hm(r.b)} にしました`);
   };
   addEventListener('pointerup', e => endResize(e, true));
   addEventListener('pointercancel', e => endResize(e, false));
@@ -2885,7 +2838,7 @@
       if (!delta) return;
       const ns = e.start + delta, ne = e.end + delta;
       const when = e.allDay ? mdw(new Date(ns)) : `${mdw(new Date(ns))} ${msHm(ns)}`;
-      extOps([{ op: 'xmove', cid: e.cid, eid: e.eid, start: e.start, newStart: ns, newEnd: ne }], () => { e.start = ns; e.end = ne; }, `「${e.title}」を ${when} に動かしました`);
+      extOps([{ op: 'xmove', cid: e.cid, of: e, start: e.start, newStart: ns, newEnd: ne }], () => { e.start = ns; e.end = ne; }, `「${e.title}」を ${when} に動かしました`);
       return;
     }
     const key = el.dataset.d, uid = el.dataset.u;
