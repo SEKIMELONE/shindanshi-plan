@@ -413,7 +413,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v167';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v168';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1326,8 +1326,10 @@
 
   async function gcalPost(body) {
     let res;
+    const data = JSON.stringify({ token: S.settings.gcal.token, ...body });
     try {
-      res = await fetch(S.settings.gcal.url, { method: 'POST', body: JSON.stringify({ token: S.settings.gcal.token, ...body }) });
+      // 画面を離れた直後でも届くように（keepalive は64KBまで）
+      res = await fetch(S.settings.gcal.url, { method: 'POST', body: data, keepalive: document.hidden && new Blob([data]).size < 60000 });
     } catch (e) {
       // 届かない：URL違い、デプロイの「アクセスできるユーザー」が「全員」でない（大学アカウントなど）、圏外
       throw new Error('届きませんでした。URLと、デプロイの「アクセスできるユーザー：全員」を確認してください');
@@ -1342,13 +1344,13 @@
   function gcalSchedule() {
     if (!gcalOn()) return;
     clearTimeout(gTimer);
-    gTimer = setTimeout(() => gcalFlush(false), 1500);
+    gTimer = setTimeout(() => { gTimer = 0; gcalFlush(false); }, 1500);
   }
   // 反映する期間。2セメ（後期）は学年暦で授業が 2/3（水）まで → その週（月〜日）の終わりまで
   const SEM_END = '2027-02-03';
   // 送る期間（settings.gcal.span）：near＝今週と来週だけ、sem＝3月の終わりまで、all＝計画の最後まで
   const SPRING_END = '2027-03-31';   // 「3月の終わりまで」で送る最後の日（前は後期の授業の終わりまでだった）
-  const PER_RUN = 2;                     // 1回に送るのは2週まで（Google の作成回数の制限を避ける。25分コマで1週40件ほど）
+  const PER_RUN = 60;                    // 1回に変える予定はこのくらいまで（Google の作成回数の制限を避ける。25分コマで1週40件ほど）。変わる数が少ない週は続けて送る
   let gMore = 0, gLeft = 0;
 
   function gcalWeeks() {
@@ -1362,19 +1364,22 @@
 
   async function gcalFlush(force) {
     if (!gcalOn() || !cloudReady) return;
-    if (!force && Date.now() - cloudOkAt > 600000) { cloudPushSoon(); return; }   // しばらくつないでいない端末は、先に記録を合わせてから送る
+    if (!force && Date.now() - cloudOkAt > 180000) { cloudPushSoon(); return; }   // しばらくつないでいない端末は、先に記録を合わせてから送る
     if (gBusy) { gAgain = true; return; }
     if (!navigator.onLine) { S.gsync.err = 'オフライン（つながったら送ります）'; updateSyncNote(); return; }
     gBusy = true;
     clearTimeout(gMore);
     if (force) S.gsync.hash = {};
-    let sent = 0;
+    let sent = 0, n = 0;
     try {
       const todo = gcalWeeks().map(w => { const body = gcalPayload(w); return { w, body, h: hashStr(JSON.stringify(body)) }; })
         .filter(x => S.gsync.hash[x.w] !== x.h);
-      for (const x of todo.slice(0, PER_RUN)) {
-        await gcalPost(x.body);
+      for (const x of todo) {
+        const j = await gcalPost(x.body);
         S.gsync.hash[x.w] = x.h; sent++;
+        n += j.created == null ? x.body.events.length : j.created + j.updated + j.removed;
+        gLeft = todo.length - sent; updateSyncNote();
+        if (n >= PER_RUN || gAgain) break;   // 送っている間にコマを動かしたら、そちらを先に送る
       }
       gLeft = Math.max(0, todo.length - sent);
       S.gsync.err = '';
@@ -1407,7 +1412,12 @@
   function applyCloud(data, updatedAt) {
     const keep = { gcal: S.settings.gcal, gsync: S.gsync };
     S = normalize({ ...data, settings: { ...(data.settings || {}), gcal: keep.gcal }, gsync: keep.gsync, updatedAt });
-    persist(); render();
+    persist(); renderFree();
+  }
+  let freeTimer = 0;
+  function renderFree() {   // 何かをつかんでいる間は待ってから描き直す
+    clearTimeout(freeTimer);
+    if (drag || rz || mk || mv) freeTimer = setTimeout(renderFree, 200); else render();
   }
   function mergeLocal(base, mine) {
     const out = JSON.parse(JSON.stringify(base));
@@ -1498,7 +1508,7 @@
   async function cloudLoad() {
     if (!gcalOn()) { cloudReady = true; return; }
     const ok = await cloudSync();
-    if (ok && !$dlg.open && !drag) render();   // 片づけと、自分のカレンダーの予定の読み込み
+    if (ok && !$dlg.open) renderFree();   // 片づけと、自分のカレンダーの予定の読み込み
     gcalSchedule();
   }
   function cloudPushSoon() {
@@ -1507,11 +1517,23 @@
     cTimer = setTimeout(cloudSync, 2000);
   }
   addEventListener('online', () => { cloudLoad(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && gcalOn()) cloudLoad(); });
+  // アプリに戻ってきたら（別の窓やアプリから切り替えたときも）、記録もカレンダーの予定もすぐ読み直す
+  let wakeAt = Date.now();
+  function wake() {
+    if (document.hidden || !gcalOn() || Date.now() - wakeAt < 10000) return;
+    wakeAt = Date.now();
+    if (ui.tab === 'cal' && ui.calDays) extEnsure(weekDaysOf(ui.calDays[0]), 10000);
+    cloudLoad();
+  }
+  addEventListener('focus', wake);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { wake(); return; }
+    if (gTimer && !gBusy) { clearTimeout(gTimer); gTimer = 0; gcalFlush(false); }   // 動かしてすぐ離れたときは、待たずに送る
+  });
 
 
   // ---------- 自分のカレンダーの予定（Apps Script 経由で読むだけ） ----------
-  // 1週間（月〜日）ごとに読んで、この端末に少しだけ取っておく。5分たったら読み直す
+  // 1週間（月〜日）ごとに読んで、この端末に少しだけ取っておく。2分たったら読み直す
   const EXT_KEY = 'shindanshi-plan:ext';
   let extCache = {};
   try { extCache = JSON.parse(localStorage.getItem(EXT_KEY)) || {}; } catch (e) { extCache = {}; }
@@ -1523,18 +1545,25 @@
   $extLoad.className = 'ext-load'; $extLoad.hidden = true; $extLoad.setAttribute('role', 'status');
   $extLoad.innerHTML = '<i></i>カレンダーの予定を読み込み中…';
   document.body.appendChild($extLoad);
-  const extLoadShow = () => { $extLoad.hidden = extBusy.size === 0; };
+  const extLoadShow = () => { $extLoad.hidden = ![...extBusy].some(k => !extCache[k]); };   // 前に読んだ分が出ているときは、だまって読み直す
+  // 予定をつかんでいる・直している間は、読んだ内容に入れ替えない（何番目の予定かで覚えているので、別の予定を書き換えてしまう）
+  const extHold = () => !!(drag || rz || mk || mv || $dlg.open || sheetOpen());
+  let extOpN = 0, extGen = 0;   // 書き換えの最中の数と、書き換えた回数。書き換える前に読み始めた内容は使わない
   const msHm = ms => { const d = new Date(ms); return hm(d.getHours() * 60 + d.getMinutes()); };
 
-  function extEnsure(days) {
+  function extEnsure(days, ttl = 2 * 60000) {
     if (!extOn()) return;   // 読むだけなので、記録の読み込みを待たなくてよい
     const key = ymd(days[0]), c = extCache[key];
     const sel = S.settings.gcal.read.map(x => x.id).join(',');
-    if (c && c.sel === sel && c.labels && Date.now() - c.at < 5 * 60000) return;   // 色の名前を持っていない古い分はすぐ読み直す
-    if (extBusy.has(key) || !navigator.onLine) return;
+    if (c && c.sel === sel && c.labels && Date.now() - c.at < ttl) return;   // 色の名前を持っていない古い分はすぐ読み直す
+    if (extBusy.has(key) || !navigator.onLine || (c && (extOpN || extHold()))) return;
+    const gen = extGen;
+    let again = false;
     extBusy.add(key); extLoadShow();
     gcalPost({ op: 'read', ids: S.settings.gcal.read.map(x => x.id), from: atMin(days[0], 0), to: atMin(addDays(days[6], 1), 0) })
       .then(j => {
+        if (gen !== extGen || extOpN) { again = true; return; }
+        if (extCache[key] && extHold()) return;   // 終わったあとの描き直しで、もう一度読む
         const before = c && c.sel === sel ? JSON.stringify(c.events) : '';
         extCache[key] = { at: Date.now(), sel, events: j.events || [], labels: j.labels || {} };
         // 取っておくのは6週分まで。読んだのが古い週から捨てる（今読んだ週は捨てない）
@@ -1547,7 +1576,7 @@
       .catch(e => {   // 読めないときは前回の分を出しておき、理由を表示する
         S.gsync.xerr = String(e.message || e); persist(); updateSyncNote();
       })
-      .finally(() => { extBusy.delete(key); extLoadShow(); });
+      .finally(() => { extBusy.delete(key); extLoadShow(); if (again) extEnsure(days, 0); });
   }
 
   // 「睡眠」「睡眠（7:00起床）」という予定は、アプリには出さない（本人の希望。Googleカレンダーには残る）
@@ -1620,6 +1649,7 @@
 
   // 先に画面を変えてから送り、終わったら Google カレンダーから読み直して合わせる
   async function extOps(ops, optimistic, okMsg) {
+    extOpN++; extGen++;
     if (optimistic) { optimistic(); render(); }
     try {
       for (const body of ops) await gcalPost(body);
@@ -1627,6 +1657,7 @@
     } catch (e) {
       toast(`うまくいきませんでした：${e.message || e}`);
     }
+    extOpN--; extGen++;
     Object.values(extCache).forEach(c => { c.at = 0; });
     if (!$dlg.open && !drag) render();
   }
@@ -3543,7 +3574,7 @@
   // 開きっぱなしでも「今」のコマと日付が進むように
   let lastDay = ymd(today());
   function tick() {
-    if (document.hidden || $dlg.open || drag || document.activeElement?.matches('textarea')) return;
+    if (document.hidden || $dlg.open || drag || rz || mv || mk || document.activeElement?.matches('textarea')) return;
     const d = ymd(today());
     if (ui.tab === 'cal' || d !== lastDay) { lastDay = d; render(); }
   }
