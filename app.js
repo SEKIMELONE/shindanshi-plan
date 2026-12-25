@@ -413,7 +413,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v172';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v173';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -705,7 +705,6 @@
       <b class="num">${ui.sel.size}件</b>
       <button class="btn small" data-action="sel-done">終わった</button>
       <button class="btn small" data-action="sel-stock">貯めたコマへ</button>
-      <button class="btn small" data-action="sel-reset">元の時間に</button>
       <button class="btn ghost small" data-action="sel-clear" aria-label="選ぶのをやめる">✕</button></div>`;
 
   // 重なったコマを横に並べる（Googleカレンダーと同じ考え方）
@@ -1073,6 +1072,29 @@
     return on;
   }
 
+  // カレンダーのコマを、貯めたコマにあるほかの科目と入れ替える（今週のコマだけ。休養の日はのぞく）
+  function swapGroups(x) {
+    if (x.p.type !== 'study' || x.done || !x.hours || isRest(x.shown) || !weekDaysOf(today()).some(d => ymd(d) === ymd(x.shown))) return [];
+    const own = x.idxs.length ? SUBJ[x.idxs[0]] : OTHER;
+    return stockGroups(x.shown).groups.filter(g => g.name !== own);
+  }
+  function openSwap(x) {
+    const { tag } = stockGroups(x.shown);
+    $form.innerHTML = `<h2>${esc(evName(x))}と入れ替える</h2>
+      <p class="small muted">${mdw(x.shown)}${x.a == null ? '' : ` · ${hm(x.a)}〜${hm(x.b)}`}</p>
+      <ul class="es-stk">${swapGroups(x).map(g => `<li><i style="--c:${color(g.name)}"></i><b>${esc(g.name)}</b>${tag(g.name)}<small class="num">${g.items.length}コマ</small>
+        <button type="button" class="btn small primary" data-dlg="swap:${esc(g.name)}" aria-label="${esc(g.name)}と入れ替える">入れ替える</button></li>`).join('')}</ul>
+      <div class="dlg-actions"><button class="btn" data-dlg="cancel" type="button">閉じる</button></div>`;
+    dlgHandler = act => {
+      const g = swapGroups(x).find(g => `swap:${g.name}` === act);
+      if (!g) return;
+      const y = g.items.find(v => v.u.dur === x.u.dur) || g.items[0];   // 同じ長さのコマがあれば、いちばん古いもの
+      stockIt(x);
+      S.moves[moveKey(y.key, y.uid)] = { d: ymd(x.shown), ...(x.a == null ? {} : { a: x.a }), carry: true };
+      save(); render(); toast(`「${evName(x)}」を「${evName(y)}」に入れ替えました`);
+    };
+  }
+
   function openSlot(uid, key) {
     const u = findUnit(key, uid);
     const x = u && slotInfo(u, parse(key));
@@ -1081,27 +1103,21 @@
     const rng = x.idxs.map(j => [j, range(x.w, j)]).filter(([, r]) => r);
     const title = evName(x);
     const when = x.a == null ? (s.day === '毎日' ? '毎日' : x.flex ? '時間未定（25分）' : esc(s.time)) : `${hm(x.a)}〜${hm(x.b)}`;
-    const orig = u.flex ? `${mdw(x.date)}（時間未定）` : `${mdw(x.date)} ${s.day === '毎日' ? '' : esc(s.period)}${u.a0 == null ? '' : `（${hm(u.a0)}〜${hm(u.a0 + u.dur)}）`}`;
     const rp = study ? restPlan(x.shown) : null, rid = `${x.key}|${x.uid}`;
     const lvNote = rp && rp.skip.has(rid) ? `<p class="lv-note ${rp.lv}">${lvIcon(rp.lv)}<span>${LEVEL[rp.lv][1]}・休み</span></p>` : '';
     openDlg(`<h2>${esc(title)}</h2>
       <p class="small muted">${mdw(x.shown)} · ${when}${x.done ? ' · <span class="pill good">✓ 完了</span>' : ''}</p>
-      ${x.moved && !x.carry ? `<p class="small faint">元は ${orig}</p>` : ''}
       ${lvNote}
       ${x.p.type === 'lecture' ? '<p class="muted">講義</p>' : ''}
       ${rng.length ? `<div class="field"><span>この週の範囲</span>${rng.map(([j, r]) => `<div class="rg"><span class="dot" style="background:${color(SUBJ[j])}"></span><span>${rng.length > 1 ? `<b>${esc(SUBJ[j])}</b>　` : ''}${esc(r)}</span></div>`).join('')}</div>` : ''}
       <div class="dlg-actions">
-        ${x.moved && !x.carry ? '<button class="btn ghost" data-dlg="unmove" type="button">元の時間に戻す</button>' : ''}
+        ${swapGroups(x).length ? '<button class="btn ghost" data-dlg="swap" type="button">入れ替える</button>' : ''}
         ${study && !x.done && x.hours ? '<button class="btn ghost" data-dlg="stock" type="button">貯めたコマへ</button>' : ''}<span class="spacer"></span>
         <button class="btn" data-dlg="cancel" type="button">閉じる</button>
         ${study ? `<button class="btn${x.done ? '' : ' primary'}" data-dlg="toggle" type="button">${x.done ? '未完了に戻す' : `終わった${x.hours ? `（＋${fmtGain(x.hours)}）` : ''}`}</button>` : ''}
       </div>`, act => {
       if (act === 'stock') { stockIt(x); save(); render(); toast('「貯めたコマ」に入れました'); return; }
-      if (act === 'unmove') {
-        delete S.moves[moveKey(key, uid)];
-        if (u.k != null) delete S.moves[moveKey(key, s.i)];   // 分ける前の動かし方も消す
-        save(); render(); toast('元の時間に戻しました'); return;
-      }
+      if (act === 'swap') { openSwap(x); return false; }
       if (act !== 'toggle') return;
       const on = toggleCheck(key, uid);
       render(); if (on) popSlot(uid, key);
@@ -3295,16 +3311,15 @@
       case 'pose': togglePose(el.dataset.d); render(); break;
       case 'slp-edit': ui.slpEdit = ui.slpEdit === el.dataset.d ? null : el.dataset.d; render(); break;
       case 'sel-clear': ui.sel.clear(); render(); break;
-      case 'sel-done': case 'sel-stock': case 'sel-reset': {
+      case 'sel-done': case 'sel-stock': {
         const list = selectedEvs();
         let n = 0, h = 0;
         list.forEach(x => {
           if (a === 'sel-done' && !x.done) { toggleCheck(x.key, x.uid); n++; h += x.hours; }
           if (a === 'sel-stock' && !x.done && x.hours) { stockIt(x); n++; }
-          if (a === 'sel-reset' && S.moves[moveKey(x.key, x.uid)]) { delete S.moves[moveKey(x.key, x.uid)]; n++; }
         });
         ui.sel.clear(); save(); render();
-        toast(!n ? '変えられるコマがありませんでした' : a === 'sel-done' ? `${n}件を「終わった」にしました（＋${fmtGain(h)}）` : a === 'sel-stock' ? `${n}件を「貯めたコマ」に入れました` : `${n}件を元の時間に戻しました`);
+        toast(!n ? '変えられるコマがありませんでした' : a === 'sel-done' ? `${n}件を「終わった」にしました（＋${fmtGain(h)}）` : `${n}件を「貯めたコマ」に入れました`);
         break;
       }
       case 'adtoggle': ui.adOpen = !ui.adOpen; render(); break;
