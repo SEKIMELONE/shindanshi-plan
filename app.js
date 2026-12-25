@@ -413,7 +413,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v171';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v172';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1536,7 +1536,9 @@
   // 1週間（月〜日）ごとに読んで、この端末に少しだけ取っておく。2分たったら読み直す
   const EXT_KEY = 'shindanshi-plan:ext';
   let extCache = {};
-  try { extCache = JSON.parse(localStorage.getItem(EXT_KEY)) || {}; } catch (e) { extCache = {}; }
+  // 祝日カレンダーの説明文（「祭日を非表示にするには…」など）は出さない
+  const noHolNote = evs => { evs.forEach(e => { if (/祝日|holiday/i.test(e.cal || '')) e.desc = ''; }); return evs; };
+  try { extCache = JSON.parse(localStorage.getItem(EXT_KEY)) || {}; Object.values(extCache).forEach(c => noHolNote(c.events || [])); } catch (e) { extCache = {}; }
   const extOn = () => gcalOn() && (S.settings.gcal.read || []).length > 0;
   const showEv = x => !(x.p.type === 'lecture' && extOn() && S.settings.gcal.hideLect);   // 講義はカレンダー側の予定で見る
   const extBusy = new Set();
@@ -1565,7 +1567,7 @@
         if (gen !== extGen || extOpN) { again = true; return; }
         if (extCache[key] && extHold()) return;   // 終わったあとの描き直しで、もう一度読む
         const before = c && c.sel === sel ? JSON.stringify(c.events) : '';
-        extCache[key] = { at: Date.now(), sel, events: j.events || [], labels: j.labels || {} };
+        extCache[key] = { at: Date.now(), sel, events: noHolNote(j.events || []), labels: j.labels || {} };
         // 取っておくのは6週分まで。読んだのが古い週から捨てる（今読んだ週は捨てない）
         const old = Object.keys(extCache).filter(k => k !== key).sort((p, q) => extCache[p].at - extCache[q].at);
         while (old.length > 5) delete extCache[old.shift()];
