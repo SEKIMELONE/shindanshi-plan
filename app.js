@@ -415,7 +415,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v181';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v182';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -731,7 +731,6 @@
   // コマに出すのは科目名だけ。コマごとの中身（新しい範囲・解き直しなど）と番号は、守れないのでやめた（2026-12-23）。何をやるかは「今週の範囲」を見てその場で決める
   const evName = x => (x.p.type === 'lecture' ? x.p.task : /^過去問/.test(x.p.subj || '') ? (x.idxs.length === 1 ? `過去問（${x.subjName}）` : '過去問') : (x.subjName || x.p.task));
   const evRange = x => x.idxs.map(j => range(x.w, j)).filter(Boolean).join(' / ');
-  const readRange = x => { const r = evRange(x); return /[△×]|解き直/.test(r) ? '' : r; };   // 低電力の日は、解き直しの範囲を出さない
 
   // mode: 'chip'（週表示の終日）／'week'（週表示）／'day'（日表示）
   function evHtml(x, style, isNow, mode = 'week') {
@@ -1030,9 +1029,12 @@
       const past = [...s.done].sort((p, q) => at(p) - at(q)), [cur, ...rest] = s.next;
       const edit = past.find(c => `${b}_${c.n}` === ui.rvEdit), now = edit || cur;
       if (!now) return '';
-      const done = past.map((c, k) => `<li><button type="button" class="rv-sq past${c === edit ? ' now' : ''}" data-action="rvedit" data-k="${b}_${c.n}" style="opacity:${c === edit ? 1 : Math.max(.22, .65 - (past.length - 1 - k) * .12).toFixed(2)}" aria-label="問${c.n} ${RV[c.st.result]}。押すと付け直す"><span class="num">${c.n}</span><small>${RV[c.st.result]}</small></button></li>`).join('');
-      const next = (cur ? [cur, ...rest] : []).map(c => `<li><span class="rv-sq${c === now ? ' now' : ''}"><span class="num">${c.n}</span></span></li>`).join('');
+      const done = past.map((c, k) => `<li><button type="button" class="rv-sq past ${c.st.result}${c === edit ? ' now' : ''}" data-action="rvedit" data-k="${b}_${c.n}" style="opacity:${c === edit ? 1 : Math.max(.25, .7 - (past.length - 1 - k) * .12).toFixed(2)}" aria-label="問${c.n} ${RV[c.st.result]}。押すと付け直す"><span class="num">${c.n}</span><small>${RV[c.st.result]}</small></button></li>`).join('');
+      const next = (cur ? [cur, ...rest] : []).map(c => `<li><span class="rv-sq${c === now ? ' now' : ''}">${c === now ? '<small>問</small>' : ''}<span class="num">${c.n}</span></span></li>`).join('');
+      const chapter = (Review.BOOKS[b].ch.find(([, from, to]) => now.n >= from && now.n <= to) || [''])[0];
+      const tally = Object.entries(RV).map(([r, m]) => `<span class="rv-t ${r}">${m}<b class="num">${s.done.filter(c => c.st.result === r).length}</b></span>`).join('');
       return `<div class="rv-flow" data-b="${b}">
+        <div class="rv-top"><b>${chapter}</b><span>${tally}</span></div>
         <ol class="rv-line" aria-label="${Review.BOOKS[b].name}の問題番号">${done}${next}</ol>
         <div class="rv-rs">${rvBtns(b, now.n, edit ? edit.st.result : '')}</div>
       </div>`;
@@ -1228,7 +1230,6 @@
     const doneH = study.filter(x => x.done).reduce((h, x) => h + x.hours, 0);
     const planH = todo.reduce((h, x) => h + x.hours, 0) + (rp.lv ? study.filter(x => x.done && isDaily(x)).reduce((h, x) => h + x.hours, 0) : 0);
     const doneN = todo.filter(x => x.done).length;
-    const isRead = x => rp.read.has(`${x.key}|${x.uid}`);
 
     // 曜日の列は、週の画面と同じ場所に同じ形で出す。表示中の日をもう一度押すと、週の表示に戻る
     const head = days.map((x, k) =>
@@ -1263,7 +1264,6 @@
     let nowCard;
     const nowKoma = isT ? timed.find(x => x.p.type === 'study' && !offS(x) && nowMin >= x.a && nowMin < x.b) : null;
     const flow = rvFlowHtml(nowKoma);
-    const rangeBox = x => { const r = x.p.type !== 'study' ? '' : isRead(x) ? readRange(x) : evRange(x); return r ? `<div class="rg2"><b>今週の範囲</b>${esc(r)}</div>` : ''; };
     if (isT) {
       const live = timed.filter(x => !offS(x));
       const cur = live.filter(x => nowMin >= x.a && nowMin < x.b).sort((p, q) => (q.p.type === 'study') - (p.p.type === 'study'))[0];
@@ -1286,7 +1286,7 @@
           <div class="nm">${esc(evName(cur))}</div>
           <div class="big num"><small>残り</small><span data-cd="${e0}">${fmtLeft(e0 - Date.now())}</span></div>
           <div class="bar thin"><i data-left="${s0},${e0}" style="width:${Math.max(0, (e0 - Date.now()) / (e0 - s0) * 100).toFixed(1)}%"></i></div>
-          <div class="s num">${hm(cur.a)}〜${hm(cur.b)}</div>${flow}${rangeBox(cur)}${btn}</div>`;
+          <div class="s num">${hm(cur.a)}〜${hm(cur.b)}</div>${flow}${btn}</div>`;
       } else if (next) {
         const s0 = atMin(d, next.a);
         // 「休憩中」と出すのは、勉強のコマとコマの間だけ。授業や予定の最中はその名前、それ以外は「次のコマ」
@@ -1297,7 +1297,7 @@
           ${busy || brk ? '<div class="pk" style="margin-top:6px">次のコマ</div>' : ''}
           <div class="nm" style="margin-top:0">${esc(evName(next))}</div>
           <div class="big num"><small>始まるまで</small><span data-cd="${s0}">${fmtLeft(s0 - Date.now())}</span></div>
-          <div class="s num">${hm(next.a)}〜${hm(next.b)}</div>${rangeBox(next)}${prevBox}</div>`;
+          <div class="s num">${hm(next.a)}〜${hm(next.b)}</div>${prevBox}</div>`;
       } else {
         const rest0 = todo.filter(x => !x.done && x.hours > 0).length;   // 時間が過ぎただけで、まだ終わっていないコマ
         nowCard = `<div class="tile side now-card idle w2">
@@ -3365,7 +3365,7 @@
         ui.rvEdit = null;
         save(); render();
         if (answered && !editing && !still()) $view.querySelectorAll(`.rv-flow[data-b="${b}"] .rv-line li`).forEach(li =>   // 次の番号が流れてくる
-          li.animate([{ transform: 'translateX(54px)' }, {}], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' }));
+          li.animate([{ transform: 'translateX(52px)' }, {}], { duration: 320, easing: 'cubic-bezier(.2, .9, .2, 1)' }));
         break;
       }
       case 'rvedit': ui.rvEdit = ui.rvEdit === el.dataset.k ? null : el.dataset.k; render(); break;

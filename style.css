@@ -283,8 +283,6 @@ body.dragging { -webkit-user-select: none; user-select: none; }
 .bar.thin { height: 6px; margin-top: 8px; }
 .bar.thin > i { background: var(--c, var(--accent)); }
 .bar.thin.good > i { background: var(--good); }
-.rg2 { font-size: 12px; line-height: 1.5; color: var(--muted); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
-.rg2 b { display: block; font-size: 10.5px; color: var(--faint); }
 .ring { width: 100%; height: 100%; display: block; }
 .ring-bg { fill: none; stroke: var(--surface-2); stroke-width: 8; }
 .ring-fg { fill: none; stroke: var(--good); stroke-width: 8; stroke-linecap: round; transition: stroke-dasharray .4s ease; }
@@ -1143,14 +1141,32 @@ details.set-card .steps { margin: 0 0 12px; font-size: 13px; color: var(--muted)
 .rv-pick { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .rv-pick small { color: var(--muted); }
 
-.rv-flow { margin-top: 10px; }
-.rv-line { position: relative; display: flex; gap: 6px; list-style: none; margin: 0; padding: 3px; overflow-x: auto; scrollbar-width: none; }
+.rv-flow { --ok: #1f9d55; --mid: #d98e00; --ng: #d93a3a; margin-top: 12px; padding: 10px 10px 12px; border-radius: 18px; background: var(--bg); }
+.rv-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; padding: 0 2px; }
+.rv-top > b { color: var(--muted); }
+.rv-t { margin-left: 10px; font-weight: 800; }
+.rv-t b { margin-left: 3px; color: var(--text); }
+.rv-t.o { color: var(--ok); } .rv-t.d { color: var(--mid); } .rv-t.x { color: var(--ng); }
+.rv-line { position: relative; display: flex; gap: 8px; list-style: none; margin: 4px 0 0; padding: 6px 0; overflow-x: auto; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 86%, transparent); }
 .rv-line::-webkit-scrollbar { display: none; }
 .rv-line::before { content: ""; flex: 0 0 30%; }
 .rv-line::after { content: ""; flex: 0 0 55%; }
 .rv-line li { flex: none; display: flex; align-items: center; }
-.rv-sq { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 48px; height: 48px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); font-size: 15px; font-weight: 800; line-height: 1.1; }
+.rv-sq { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 44px; height: 44px; border: 2px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--muted); font-size: 15px; font-weight: 800; line-height: 1.05; }
 .rv-sq small { font-size: 11px; }
-.rv-sq.now { width: 64px; height: 64px; background: var(--text); border-color: var(--text); color: var(--bg); font-size: 24px; }
-.rv-flow .rv-rs { justify-content: center; margin-top: 8px; }
-.rv-flow .rv-r { width: auto; flex: 1; }
+.rv-sq.past.o { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--surface)); color: var(--ok); }
+.rv-sq.past.d { border-color: var(--mid); background: color-mix(in srgb, var(--mid) 18%, var(--surface)); color: var(--mid); }
+.rv-sq.past.x { border-color: var(--ng); background: color-mix(in srgb, var(--ng) 16%, var(--surface)); color: var(--ng); }
+.rv-sq.now, .rv-sq.past.now { width: 76px; height: 76px; border-radius: 22px; background: var(--text); border-color: var(--text); color: var(--bg); font-size: 30px; font-weight: 900; }
+.rv-sq.now small { opacity: .7; font-size: 11px; margin-bottom: 1px; }
+.rv-flow .rv-rs { gap: 8px; margin-top: 6px; }
+.rv-flow .rv-r { flex: 1; width: auto; height: 52px; border: 2px solid; border-radius: 16px; font-size: 24px; transition: transform .12s ease-out; }
+.rv-flow .rv-r:active { transform: scale(.94); }
+.rv-flow .rv-r.o { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--surface)); }
+.rv-flow .rv-r.d { color: var(--mid); background: color-mix(in srgb, var(--mid) 14%, var(--surface)); }
+.rv-flow .rv-r.x { color: var(--ng); background: color-mix(in srgb, var(--ng) 12%, var(--surface)); }
+.rv-flow .rv-r[aria-pressed="true"].o { background: var(--ok); border-color: var(--ok); color: #fff; }
+.rv-flow .rv-r[aria-pressed="true"].d { background: var(--mid); border-color: var(--mid); color: #fff; }
+.rv-flow .rv-r[aria-pressed="true"].x { background: var(--ng); border-color: var(--ng); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .rv-flow .rv-r { transition: none; } }

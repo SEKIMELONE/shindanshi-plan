@@ -141,7 +141,7 @@
 [data-design="pop"] .live { background: var(--accent); box-shadow: 0 0 0 1.5px var(--ink); }
 [data-design="pop"] .ring-bg { stroke: var(--surface-2); }
 [data-design="pop"] .ring-fg { stroke: var(--accent); }
-[data-design="pop"] .rg2, [data-design="pop"] .prev { border-top: 2px dashed var(--border); }
+[data-design="pop"] .prev { border-top: 2px dashed var(--border); }
 
 /* ---------- 計画・時間割・全体 ---------- */
 
