@@ -415,7 +415,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v182';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v183';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1713,6 +1713,8 @@
     const ph = mode === 'day' ? DAY_HPX : HOUR_PX, a = Math.max(MIN_H * 60, d.a), hgt = (d.b - a) / 60 * ph;
     return `top:${((a - MIN_H * 60) / 60 * ph).toFixed(1)}px;height:${(mode === 'day' ? Math.max(12, hgt - 2) : Math.max(12, hgt - 1.5)).toFixed(1)}px`;
   }
+  // 週の表示の短い予定は、勉強のコマと同じように名前を1行で出す（30分まで）
+  const shortCls = (len, mode) => (mode === 'day' || len > 30 ? '' : len <= 15 ? 'tiny' : 'short');
   function extHtml(x, style, mode) {
     const col = extColor(x.e);
     if (col) style = `${style};--c:${col}`;
@@ -1727,7 +1729,8 @@
       const c = draftColor(d);
       style = `${style};--c:${c};--tx:${inkOn(c)}`;
     }
-    return `<button class="ev ext${col ? ' tint' : ''}${ed ? ' ed' : editing && !stay ? ' editing' : ''}" style="${style}" ${ed ? `data-action="draft" data-day="${d.day}" data-ad="${d.allDay ? 1 : 0}"` : 'data-action="ext"'} data-k="${x.key}" data-n="${x.n}" ${ed ? '' : move} aria-label="${esc(`${e.title} ${when}（${e.cal}）`)}">
+    const sc = x.a == null ? '' : shortCls(ed ? d.b - d.a : x.b - x.a, mode);
+    return `<button class="ev ext${col ? ' tint' : ''}${sc && ` ${sc}`}${ed ? ' ed' : editing && !stay ? ' editing' : ''}" style="${style}" ${ed ? `data-action="draft" data-day="${d.day}" data-ad="${d.allDay ? 1 : 0}"` : 'data-action="ext"'} data-k="${x.key}" data-n="${x.n}" ${ed ? '' : move} aria-label="${esc(`${e.title} ${when}（${e.cal}）`)}">
       ${mode === 'day' && !e.allDay ? `<i class="tm num">${ed ? hmLabel(d.a, d.b) : when}</i>` : ''}<b>${esc(ed ? d.title || '（タイトルなし）' : e.title)}</b>${mode === 'day' && (e.loc || e.desc) ? `<span>${esc(e.loc || e.desc)}</span>` : ''}${ed && x.a != null ? RZ_DRAFT : resizable(x) && !editing ? '<i class="rz up" data-rz="ext" data-edge="top"></i><i class="rz" data-rz="ext"></i>' : ''}</button>`;
   }
 
@@ -1760,6 +1763,7 @@
     done.forEach(res => res());
     extOpN--; extGen++;
     Object.values(extCache).forEach(c => { c.at = 0; });
+    try { localStorage.setItem(EXT_KEY, JSON.stringify(extCache)); } catch (e) { /* 入らなければ取っておかないだけ */ }   // 読み直す前にアプリを開き直しても、入れた予定が消えて見えないように
     if (!$dlg.open) renderFree();
   }
 
@@ -1805,7 +1809,7 @@
     $arrow.style.left = `${ax - left + SHEET_PAD + dx}px`; $arrow.style.top = `${ay - top + SHEET_PAD + dy}px`;
   };
   const sheetOpen = () => $sheet.open;
-  const DUR_CHIPS = [[30, '30分'], [60, '1時間'], [90, '1.5時間'], [120, '2時間'], [180, '3時間']];
+  const DUR_CHIPS = [[POMO, '25分'], [60, '1時間'], [90, '1.5時間'], [120, '2時間'], [180, '3時間']];
   // くり返しの選択肢（その日の曜日・日付に合わせて書く）
   const repeatOpts = day => [['daily', '毎日'], ['weekly', '毎週'], ['biweekly', '2週間ごと'], ['weekdays', '平日'], ['monthly', `毎月${day.getDate()}日`], ['yearly', '毎年']];
   const byWeekday = d => d.repeat === 'weekly' || d.repeat === 'biweekly';
@@ -2009,7 +2013,8 @@
   function draftHtml(d, mode) {
     const c = draftColor(d), pos = d.allDay ? '' : `${draftBox(d, mode)};${mode === 'day' ? 'left:3px;width:calc(100% - 7px)' : 'left:2px;width:calc(100% - 5px)'};`;
     const tm = d.allDay ? '' : mode === 'day' ? `<i class="tm num">${hmLabel(d.a, d.b)}</i>` : pulling() ? `<i class="gt num">${hmLabel(d.a, d.b)}</i>` : '';
-    return `<div class="ev ext tint ed" data-action="draft" data-day="${d.day}" data-ad="${d.allDay ? 1 : 0}" style="${pos}--c:${c};--tx:${inkOn(c)}" aria-hidden="true">${tm}<b>${esc(draftName(d))}</b>${d.allDay ? '' : RZ_DRAFT}</div>`;
+    const sc = d.allDay ? '' : shortCls(d.b - d.a, mode);
+    return `<div class="ev ext tint ed${sc && ` ${sc}`}" data-action="draft" data-day="${d.day}" data-ad="${d.allDay ? 1 : 0}" style="${pos}--c:${c};--tx:${inkOn(c)}" aria-hidden="true">${tm}<b>${esc(draftName(d))}</b>${d.allDay ? '' : RZ_DRAFT}</div>`;
   }
   function updateDraft() {
     const d = ui.draft;
@@ -2027,6 +2032,8 @@
     const mode = ui.day ? 'day' : 'week', c = draftColor(d), tm = el.querySelector(':scope > .tm'), nm = el.querySelector(':scope > b');
     if (!d.allDay) draftBox(d, mode).split(';').forEach(p => { const [k, v] = p.split(':'); el.style.setProperty(k, v); });
     el.style.setProperty('--c', c); el.style.setProperty('--tx', inkOn(c));
+    const sc = d.allDay ? '' : shortCls(d.b - d.a, mode);
+    ['short', 'tiny'].forEach(k => el.classList.toggle(k, sc === k));
     if (tm) tm.textContent = hmLabel(d.a, d.b);
     if (nm) nm.textContent = draftName(d);
     let gt = el.querySelector(':scope > .gt');
@@ -2212,7 +2219,7 @@
       return;
     }
     if (sheetOpen() && !closeSheet()) return;
-    const d = newDraft(day, a, b != null ? b : a + 60, allDay);
+    const d = newDraft(day, a, b != null ? b : a + POMO, allDay);   // タップで出る長さは25分（本人の希望）
     if (d) openSheet(d);
   }
   function openEdit(key, n) {
@@ -3463,7 +3470,7 @@
     if (el && $view.contains(el)) { onAction(el); return; }
     const cell = e.target.closest('.cal-body .col, .cal-allday .ad');
     if (cell && ui.tab === 'cal' && ui.calDays && Date.now() - tipClosedAt > 600) {
-      // 空いているところを1回タップ（クリック）すると、その30分の枠から1時間で新しい予定の吹き出しを出す
+      // 空いているところを1回タップ（クリック）すると、その30分の枠から25分で新しい予定の吹き出しを出す
       const day = ui.calDays[+cell.dataset.col];
       if (!day) return;
       if (!extOn()) { if (stkCount()) openStock(); return; }   // Google カレンダーをつないでいないときは、貯めたコマだけ入れられる
