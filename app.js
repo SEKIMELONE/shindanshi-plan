@@ -413,7 +413,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v174';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v175';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1881,31 +1881,25 @@
           ? `<span class="es-calname"><i style="--c:${calColor(d.cid) || 'var(--border)'}"></i>${esc(shortCal(d.cal))}</span><button type="button" class="es-del" data-es="delete">この予定を削除</button>`
           : `<label class="es-sel"><i style="--c:${calColor(d.cid) || 'var(--border)'}"></i><select data-es="cal" aria-label="入れるカレンダー">${cals.map(c => `<option value="${esc(c.id)}" ${c.id === d.cid ? 'selected' : ''}>${esc(shortCal(c.name))}</option>`).join('')}</select></label>`}</div>`;
   }
-  // 吹き出しの中の「貯めたコマを入れる」：押した日時に、科目を選んで入れる。続けて押すと、次の時間（休憩5分のあと）へ入る
+  // 予定の吹き出しのいちばん上に、貯めたコマの科目を並べる。押すとその日時に入り、続けて押すと次の時間（休憩5分のあと）へ入る
   const stkCount = () => stockList().length;
   function stkHtml(d) {
-    const day = parse(d.day), ng = stockNg(day), { groups, msg, tag } = stockGroups(ng ? null : day);
-    return `<p class="es-stk-w num"><b>${mdw(day)} ${d.allDay ? '終日' : `${hm(d.a)}〜`}</b></p>
-      ${ng ? `<p class="es-note">${ng}</p>` : msg}
-      ${groups.length ? `<ul class="es-stk">${groups.map(g => `<li><i style="--c:${color(g.name)}"></i><b>${esc(g.name)}</b>${tag(g.name)}<small class="num">${g.items.length}コマ</small>
-        <button type="button" class="btn small primary" data-es="stkput" data-v="${esc(g.name)}" aria-label="${esc(g.name)}を入れる"${ng ? ' disabled' : ''}>入れる</button></li>`).join('')}</ul>` : '<p class="es-note">空です</p>'}`;
+    const day = parse(d.day);
+    if (d.mode === 'edit' || diff(today(), day) < 0) return '';
+    const ng = stockNg(day), { groups, msg, tag } = stockGroups(day);
+    if (!groups.length) return '';
+    return ng ? `<p class="es-note">${ng}</p>` : `${msg}<div class="es-stkq" role="group" aria-label="貯めたコマを入れる">${groups.map(g =>
+      `<button type="button" data-es="stkput" data-v="${esc(g.name)}" style="--c:${color(g.name)}" aria-label="${esc(g.name)}のコマを入れる（残り${g.items.length}コマ）">${esc(SHORT[g.name] || g.name)}<small class="num">${g.items.length}</small>${tag(g.name)}</button>`).join('')}</div>`;
   }
   function sheetHtml() {
     const d = ui.draft, edit = d.mode === 'edit';
-    if (d.stk) return `<div class="es-top">
-        <button type="button" class="icon-btn" data-es="stkback" aria-label="予定の入力にもどる">${icon('back')}</button>
-        <span class="es-h">貯めたコマを入れる</span>
-        <button type="button" class="icon-btn" data-es="close" aria-label="閉じる">${icon('close')}</button>
-      </div>
-      <div class="es-body es-stk-body">${stkHtml(d)}</div>`;
-    const n = edit ? 0 : stkCount();
     return `<div class="es-top">
         <button type="button" class="icon-btn" data-es="close" aria-label="閉じる">${icon('close')}</button>
         <span class="es-h">${edit ? '予定を編集' : '予定を追加'}</span>
         <button type="button" class="btn primary" data-es="save">${saveLabel(d)}</button>
       </div>
       <div class="es-body">
-        ${n ? `<button type="button" class="es-stk-go" data-es="stk">${icon('stock')}<span>貯めたコマを入れる</span><b class="num">${n}</b></button>` : ''}
+        <div class="es-stkbox">${stkHtml(d)}</div>
         <input class="es-title" name="es-title" aria-label="名前" placeholder="名前" value="${esc(d.title || '')}" autocomplete="off" enterkeyhint="done">
         <div class="es-sugg">${suggHtml(d)}</div>
         <div class="es-rest">${restHtml()}</div>
@@ -1915,13 +1909,14 @@
   let drawnFor = null;
   function drawSheet() {
     const scroll = $scroll.scrollTop, d = ui.draft;
-    if (!d.stk && drawnFor === d && $scroll.querySelector('.es-rest')) {   // 名前の欄は作り直さない（書いている途中の文字や変換を消さない）
+    if (drawnFor === d && $scroll.querySelector('.es-rest')) {   // 名前の欄は作り直さない（書いている途中の文字や変換を消さない）
       const ti = $scroll.querySelector('.es-title'), v = d.title || '';
       if (ti.value !== v) ti.value = v;
+      $scroll.querySelector('.es-stkbox').innerHTML = stkHtml(d);
       $scroll.querySelector('.es-sugg').innerHTML = suggHtml(d);
       $scroll.querySelector('.es-rest').innerHTML = restHtml();
       $scroll.querySelector('[data-es=save]').textContent = saveLabel(d);
-    } else { $scroll.innerHTML = sheetHtml(); drawnFor = d.stk ? null : d; }
+    } else { $scroll.innerHTML = sheetHtml(); drawnFor = d; }
     $sheet.classList.toggle('is-allday', !!(d && d.allDay));   // 終日なら時刻の欄・長さボタンをたたむ
     $scroll.scrollTop = scroll;
     placeSoon(true);
@@ -1935,13 +1930,13 @@
 
   // カレンダーの上の下書きを、描き直さずに動かす（日や終日が変わったときだけ描き直す）
   // 新しい予定も、ふつうの予定と同じ形で描く（違うのは色の濃さだけ）
-  const draftName = d => (d.stk ? '貯めたコマ' : d.title || '（タイトルなし）');
+  const draftName = d => d.title || '（タイトルなし）';
   // 縁を引っぱっている間・引っぱって新しく作っている間・つかんで動かしている間だけ、中に時刻を出す
   const pulling = () => !!((rz && rz.kind === 'draft' && rz.moved) || (mk && mk.active) || (mv && mv.active));
   function draftHtml(d, mode) {
     const c = draftColor(d), pos = d.allDay ? '' : `${draftBox(d, mode)};${mode === 'day' ? 'left:3px;width:calc(100% - 7px)' : 'left:2px;width:calc(100% - 5px)'};`;
     const tm = d.allDay ? '' : mode === 'day' ? `<i class="tm num">${hmLabel(d.a, d.b)}</i>` : pulling() ? `<i class="gt num">${hmLabel(d.a, d.b)}</i>` : '';
-    return `<div class="ev ext tint ed${d.stk ? ' stk short' : ''}" data-action="draft" data-day="${d.day}" data-ad="${d.allDay ? 1 : 0}" style="${pos}--c:${c};--tx:${inkOn(c)}" aria-hidden="true">${tm}<b>${esc(draftName(d))}</b>${d.allDay ? '' : RZ_DRAFT}</div>`;
+    return `<div class="ev ext tint ed" data-action="draft" data-day="${d.day}" data-ad="${d.allDay ? 1 : 0}" style="${pos}--c:${c};--tx:${inkOn(c)}" aria-hidden="true">${tm}<b>${esc(draftName(d))}</b>${d.allDay ? '' : RZ_DRAFT}</div>`;
   }
   function updateDraft() {
     const d = ui.draft;
@@ -1959,7 +1954,6 @@
     const mode = ui.day ? 'day' : 'week', c = draftColor(d), tm = el.querySelector(':scope > .tm'), nm = el.querySelector(':scope > b');
     if (!d.allDay) draftBox(d, mode).split(';').forEach(p => { const [k, v] = p.split(':'); el.style.setProperty(k, v); });
     el.style.setProperty('--c', c); el.style.setProperty('--tx', inkOn(c));
-    el.classList.toggle('stk', !!d.stk); el.classList.toggle('short', !!d.stk);   // 貯めたコマは、勉強のコマと同じ低い形
     if (tm) tm.textContent = hmLabel(d.a, d.b);
     if (nm) nm.textContent = draftName(d);
     let gt = el.querySelector(':scope > .gt');
@@ -2168,14 +2162,14 @@
     S.moves[moveKey(x.key, x.uid)] = d.allDay ? { d: d.day, carry: true } : { d: d.day, a: d.a, carry: true };
     save();
     toast(`${mdw(day)}${d.allDay ? 'の「終日」の段' : ` ${hm(d.a)}`} に「${evName(x)}」を入れました`);
-    const next = d.a + (x.u.dur || POMO) + 5;
+    const next = d.a + (x.u.dur || POMO) + 5, len = d.b - d.a;
     if (!stkCount() || (!d.allDay && next + POMO > 24 * 60 - 5)) { if (d.title) { render(); drawSheet(); } else closeSheet(true); return; }
-    if (!d.allDay) [d.a, d.b] = [next, next + POMO];
+    if (!d.allDay) [d.a, d.b] = [next, Math.min(next + len, 24 * 60 - 5)];
     render(); drawSheet(); updateDraft();
   }
   function saveSheet() {
     const d = ui.draft;
-    if (!d || d.stk) return;
+    if (!d) return;
     const title = (d.title || '').trim();
     if (d.mode === 'add' && !title) { toast('名前を入れてください'); $sheet.querySelector('.es-title')?.focus(); return; }
     if (!d.allDay && !(d.b > d.a)) { toast('終わりは始まりより後にしてください'); return; }
@@ -2227,8 +2221,6 @@
     if (!d) return;
     if (k === 'close') { closeSheet(); return; }
     if (k === 'save') { saveSheet(); return; }
-    if (k === 'stk') { d.stk = d.b - d.a; [d.a, d.b] = clampDay(d.a, d.a + POMO); drawSheet(); updateDraft(); return; }
-    if (k === 'stkback') { [d.a, d.b] = clampDay(d.a, d.a + d.stk); d.stk = 0; drawSheet(); updateDraft(); return; }
     if (k === 'stkput') { putStock(d, b.dataset.v); return; }
     if (k === 'delete') {
       const e = ((extCache[d.key] || {}).events || [])[d.n];
