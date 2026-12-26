@@ -3,7 +3,7 @@
 const VERSION = 'v175';
 const CACHE = `shindanshi-plan-${VERSION}`;
 const ASSETS = [
-  './', 'index.html', 'style.css', 'pop.css', 'app.js', 'plan.js', 'manifest.webmanifest',
+  './', 'index.html', 'style.css', 'pop.css', 'app.js', 'review.js', 'plan.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 

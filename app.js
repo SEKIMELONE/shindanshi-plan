@@ -161,11 +161,12 @@
     applyTheme();
     // 左下のボタン：カレンダーでは「チャート」へ、チャートの画面では「カレンダー」へ戻る
     const cal = ui.tab === 'cal', navFrom = navShape();
+    document.body.classList.toggle('on-review', ui.tab === 'review');
     $nav.dataset.tab = cal ? 'overview' : 'cal';
     $nav.setAttribute('aria-label', cal ? 'チャートを開く' : 'カレンダーに戻る');
     $nav.querySelector('span').textContent = cal ? 'チャート' : 'カレンダー';
-    document.body.classList.toggle('on-all', !cal);
-    const f = { cal: () => (ui.day ? renderDay() : renderCal()), overview: renderOverview }[ui.tab];
+    document.body.classList.toggle('on-all', ui.tab === 'overview');
+    const f = { cal: () => (ui.day ? renderDay() : renderCal()), overview: renderOverview, review: renderReview }[ui.tab];
     $view.classList.toggle('wide', ui.tab === 'cal');
     document.body.classList.toggle('on-week', ui.tab === 'cal');   // 週と1日の画面：設定は、一緒に上に残る段の右端に置く
     $view.innerHTML = f();
@@ -954,6 +955,7 @@
     moon: '<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/>',
     exam: '<path d="M6 21V4M6 5h11.5l-2.2 3.7 2.2 3.8H6"/>',
     total: '<path d="M4.5 19.5h15M7 16v-4M12 16V6M17 16V9.5"/>',
+    review: '<path d="M19 12a7 7 0 1 1-2.1-5M17 3.5V7.2h-3.7"/>',
     pose: '<circle cx="12" cy="5" r="2.6"/><path d="M12 10.5v5.5M7.5 11.5h9M12 16l-3 5M12 16l3 5"/>',
     goal: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.2l2.8 2.8L16 9.5"/>',
   };
@@ -974,8 +976,48 @@
         <div class="s">${left > 0 ? `${mdw(examD())} · あと約${Math.round(left / 7)}週` : `${md(examD())}・${md(addDays(examD(), 1))}`}</div>${left > 0 ? `<div class="s since">始めてから<b>${sinceP()}%</b></div>` : ''}</div>${ew ? `<p class="rl-p"><b>この週は1次試験</b>　${mdw(examD())}・${mdw(addDays(examD(), 1))}</p>` : ''}`, ew ? ' hot' : '')}
       ${item('total', '累計の勉強時間', railIc('total'), `${pct(cumA, total)}%`, `<div class="stat"><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s since">計画全体の<b>${pct(cumA, total)}%</b></div></div>`)}
       ${item('goal', '最低限の目標', railIc('goal'), '最低限', goal)}
+      <div class="rl"><button class="rl-b" type="button" data-action="review" aria-label="問題の復習">${railIc('review')}<span class="num">復習 ${Review.queue(S.settings, ymd(today())).todo.length}</span></button></div>
       ${item('pose', '姿勢', railIc('pose'), '姿勢', poseHtml(), poseOn(ymd(t)) ? ' lv-full' : '')}
     </div>`;
+  }
+
+  // ---------- 問題の復習（決まりと計算は review.js） ----------
+  const RV = { o: '○', d: '△', x: '×' };
+  const rvBtns = (b, n, now) => Object.entries(RV).map(([r, t]) =>
+    `<button type="button" class="rv-r ${r}" data-action="rvmark" data-b="${b}" data-n="${n}" data-r="${r}" aria-pressed="${now === r}" aria-label="${Review.BOOKS[b].name} 問${n} ${t}">${t}</button>`).join('');
+  function renderReview() {
+    const t = ymd(today()), q = Review.queue(S.settings, t), pick = ui.rvPick;
+    $title.textContent = '復習';
+    // 今日の並びは、解いても動かさない（押した行がその場に残るように）
+    if (!ui.rvList || ui.rvDay !== t) { ui.rvDay = t; ui.rvList = []; }
+    const now = [...q.done, ...q.todo].map(c => `${c.b}_${c.n}`);
+    ui.rvList = [...ui.rvList.filter(x => now.includes(x)), ...now.filter(x => !ui.rvList.includes(x))];
+    const rows = ui.rvList.map(x => {
+      const [b, n] = x.split('_'), st = Review.state(S.settings[Review.key(b, n)]);
+      return `<li class="${st.last === t ? 'done' : ''}"><span class="rv-q"><small>${Review.BOOKS[b].name}</small>問${n}${st.weak ? '<em>苦手</em>' : ''}</span><span class="rv-rs">${rvBtns(b, n, st.last === t ? st.result : '')}</span></li>`;
+    }).join('');
+    const tab = ui.rvBook || 'e', bk = Review.BOOKS[tab];
+    const chapters = bk.ch.map(([name, from, to]) => {
+      let fresh = 0;
+      const cells = Array.from({ length: to - from + 1 }, (_, i) => {
+        const n = from + i, st = Review.state(S.settings[Review.key(tab, n)]);
+        if (!st.seen) fresh++;
+        return `<button type="button" class="rv-n ${st.result || (st.prior ? 'p' : '')}${pick === `${tab}_${n}` ? ' on' : ''}" data-action="rvpick" data-k="${tab}_${n}" aria-label="問${n}${st.result ? ` 前回${RV[st.result]}` : st.prior ? ' 1回済' : ''}">${n}</button>`;
+      }).join('');
+      const [pb, pn] = String(pick || '').split('_'), inHere = pb === tab && +pn >= from && +pn <= to;
+      const st = inHere ? Review.state(S.settings[Review.key(pb, pn)]) : null;
+      return `<section class="rv-ch"><div class="rv-h"><h3>${name}</h3>${fresh ? `<button type="button" class="rv-prior" data-action="rvprior" data-b="${tab}" data-from="${from}" data-to="${to}">1回済にする</button>` : ''}</div>
+        <div class="rv-grid">${cells}</div>${inHere ? `<div class="rv-pick"><b>問${pn}</b><span class="rv-rs">${rvBtns(pb, pn, st.last === t ? st.result : '')}</span><small>${st.due ? `次は${md(parse(st.due))}` : ''}</small></div>` : ''}</section>`;
+    }).join('');
+    return `<div class="rv">
+      <section class="rv-card"><div class="rv-h"><h2>今日</h2><span class="num">${q.done.length} / ${q.done.length + q.todo.length}</span></div>
+        ${rows ? `<ul class="rv-list">${rows}</ul>` : '<p class="rv-none">今日の分はありません</p>'}</section>
+      <section class="rv-card"><div class="rv-tabs">${Object.entries(Review.BOOKS).map(([b, x]) => `<button type="button" class="chip" data-action="rvbook" data-b="${b}" aria-pressed="${tab === b}">${x.name}</button>`).join('')}</div>${chapters}</section>
+    </div>`;
+  }
+  function rvSet(b, n, value) {
+    const k = Review.key(b, n);
+    S.settings[k] = value;   // 消すときも '' で残す（ほかの端末へも伝わるように）
   }
 
   function renderCal() {
@@ -1440,6 +1482,8 @@
       Object.entries(c || {}).forEach(([k, v]) => { if (v) (out.checks[d] = out.checks[d] || {})[k] = v; });
     });
     Object.entries(mine.moves || {}).forEach(([k, v]) => { if (!(k in out.moves)) out.moves[k] = v; });
+    out.settings = out.settings || {};
+    Object.entries(mine.settings || {}).forEach(([k, v]) => { if (k.startsWith('rv_') && !out.settings[k]) out.settings[k] = v; });
     Object.entries(mine.weeks || {}).forEach(([w, v]) => { out.weeks[w] = { ...(v || {}), ...(out.weeks[w] || {}) }; });
     return out;
   }
@@ -3282,6 +3326,23 @@
     if (a === 'draft') { $sheet.querySelector('.es-title')?.focus(); return; }
     if (sheetOpen() && !closeSheet()) return;   // ほかの操作をしたら、シートは閉じる
     switch (a) {
+      case 'review': ui.tab = 'review'; ui.rvList = null; window.scrollTo(0, 0); render(); break;
+      case 'rvmark': {
+        const { b, n, r } = el.dataset, t = ymd(today()), k = Review.key(b, n), st = Review.state(S.settings[k]);
+        rvSet(b, n, Review.mark(S.settings[k], t, st.last === t && st.result === r ? '' : r));   // もう一度押すと取り消し
+        save(); render(); break;
+      }
+      case 'rvpick': ui.rvPick = ui.rvPick === el.dataset.k ? null : el.dataset.k; render(); break;
+      case 'rvbook': ui.rvBook = el.dataset.b; ui.rvPick = null; render(); break;
+      case 'rvprior': {
+        const { b, from, to } = el.dataset;
+        if (!confirm(`問${from}〜${to}を「1回済」にしますか？`)) break;
+        for (let n = +from; n <= +to; n++) {
+          const k = Review.key(b, n);
+          if (!Review.state(S.settings[k]).seen) rvSet(b, n, Review.setPrior(S.settings[k], 1));
+        }
+        save(); render(); break;
+      }
       case 'calweek': {
         const v = +el.dataset.v; ui.calOffset = v === 0 ? 0 : ui.calOffset + v; ui.sel.clear(); render(); break;
       }
