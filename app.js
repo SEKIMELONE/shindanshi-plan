@@ -414,7 +414,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v176';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v177';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -3336,7 +3336,6 @@
       case 'rvbook': ui.rvBook = el.dataset.b; ui.rvPick = null; render(); break;
       case 'rvprior': {
         const { b, from, to } = el.dataset;
-        if (!confirm(`問${from}〜${to}を「1回済」にしますか？`)) break;
         for (let n = +from; n <= +to; n++) {
           const k = Review.key(b, n);
           if (!Review.state(S.settings[k]).seen) rvSet(b, n, Review.setPrior(S.settings[k], 1));
