@@ -413,7 +413,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v173';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v174';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -615,11 +615,9 @@
     }
     return out.sort((p, q) => (p.key < q.key ? -1 : p.key > q.key ? 1 : (p.u.a0 ?? 9999) - (q.u.a0 ?? 9999) || String(p.uid).localeCompare(String(q.uid))));
   }
-  // その日に貯めたコマを入れられない理由（入れられるなら ''）。今週の、今日からあとの日だけ。先の週へ回して先送りしないため
+  // その日に貯めたコマを入れられない理由（入れられるなら ''）。今日からあとなら、どの週でもよい（今週だけの決まりは、本人の希望でやめた。2026-12-26）
   function stockNg(d) {
-    const t = today(), k = diff(t, d);
-    if (k < 0) return '過ぎた日には入れられません';
-    if (!weekDaysOf(t).some(x => ymd(x) === ymd(d))) return '入れられるのは今週だけです';
+    if (diff(today(), d) < 0) return '過ぎた日には入れられません';
     return isRest(d) ? '休養の日には入れられません' : '';
   }
   // 科目ごとにまとめる。低電力の日は、入れてよい科目を先に並べる
@@ -642,8 +640,8 @@
   }
   function openStock() {
     const t = today(), tk0 = ymd(t);
-    // 入れる日は今週の7日だけ（過ぎた日は選べない）。先の週へ回して先送りしないため
-    const shown = weekDaysOf(t);
+    // 入れる日は、いま開いている週の7日（過ぎた日は選べない）
+    const shown = ui.day ? weekDaysOf(parse(ui.day)) : (ui.calDays && ui.calDays.length ? weekDaysOf(ui.calDays[0]) : weekDaysOf(t));
     const dayOpts = shown.map(d => ({ d, v: ymd(d), rest: isRest(d), past: ymd(d) < tk0 || isRest(d) }));   // 休養の日にも入れられない
     const ok = dayOpts.filter(o => !o.past).map(o => o.v);
     if (!ok.includes(ui.stockDay)) ui.stockDay = ui.day && ok.includes(ui.day) ? ui.day : ok[0] || null;
@@ -655,7 +653,7 @@
     const wk = weekOf(shown[0]);
     const dayHead = `入れる日<small class="faint">（第${wk}週 ${md(shown[0])}〜${md(shown[6])}）</small>`;
     const dayField = ok.length ? `<div class="field"><span>${dayHead}</span><div class="chips stk-days" role="group" aria-label="入れる日">${chips}</div></div>${lvMsg}`
-      : `<p class="lv-note rest"><span>今週は入れられる日がありません</span></p>`;
+      : `<p class="lv-note rest"><span>この週は入れられる日がありません</span></p>`;
     ui.stockOpen ||= new Set();
     const rows = groups.map(g => `<details class="stk-g" style="--c:${color(g.name)}" data-g="${esc(g.name)}"${ui.stockOpen.has(g.name) ? ' open' : ''}>
         <summary><span class="dot" style="background:${color(g.name)}"></span>${esc(g.name)}${tag(g.name)}<small class="num">${g.items.length}コマ・${fmtH(g.items.reduce((a, x) => a + x.hours, 0))}h</small></summary>
@@ -1072,9 +1070,9 @@
     return on;
   }
 
-  // カレンダーのコマを、貯めたコマにあるほかの科目と入れ替える（今週のコマだけ。休養の日はのぞく）
+  // カレンダーのコマを、貯めたコマにあるほかの科目と入れ替える（今週からあとのコマだけ。休養の日はのぞく）
   function swapGroups(x) {
-    if (x.p.type !== 'study' || x.done || !x.hours || isRest(x.shown) || !weekDaysOf(today()).some(d => ymd(d) === ymd(x.shown))) return [];
+    if (x.p.type !== 'study' || x.done || !x.hours || isRest(x.shown) || diff(weekDaysOf(today())[0], x.shown) < 0) return [];
     const own = x.idxs.length ? SUBJ[x.idxs[0]] : OTHER;
     return stockGroups(x.shown).groups.filter(g => g.name !== own);
   }
