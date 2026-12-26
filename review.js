@@ -123,6 +123,20 @@
     return { done, todo: list.slice(0, room), over: Math.max(0, list.length - room), k };
   }
 
-  const api = { BOOKS, SETS, RULE, key, parse, mark, setPrior, state, factor, queue };
+  // コマの最中に流す番号：その科目の、今日が期限の分 → まだ記録のない分（セットの順）→ 先の分を早い順に。上限なし
+  function stream(rec, today, book, n = 12) {
+    const k = factor(rec), t = num(today);
+    const all = cards(rec).filter(c => c.b === book).map(c => ({ ...c, st: state(c.str, k) }));
+    const at = new Map(all.map(c => [c.n, c]));
+    const rank = c => (c.st.result === 'x' ? 0 : c.st.weak ? 1 : 2);
+    const R = c => recall(t - num(c.st.last), c.st.S);
+    const left = all.filter(c => c.st.last !== today);
+    const due = left.filter(c => c.st.due && num(c.st.due) <= t).sort((a, b) => rank(a) - rank(b) || R(a) - R(b));
+    const fresh = SETS.filter(s => s[0] === book).flatMap(([, from, to]) => Array.from({ length: to - from + 1 }, (_, i) => at.get(from + i))).filter(c => !c.st.due && c.st.last !== today);
+    const later = left.filter(c => c.st.due && num(c.st.due) > t).sort((a, b) => num(a.st.due) - num(b.st.due) || a.n - b.n);
+    return { done: all.filter(c => c.st.last === today), next: [...due, ...fresh, ...later].slice(0, n) };
+  }
+
+  const api = { BOOKS, SETS, RULE, key, parse, mark, setPrior, state, factor, queue, stream };
   if (typeof module !== 'undefined') module.exports = api; else root.Review = api;
 })(this);

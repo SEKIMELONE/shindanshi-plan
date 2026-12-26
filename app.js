@@ -414,7 +414,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v178';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v179';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1020,6 +1020,22 @@
     S.settings[k] = value;   // 消すときも '' で残す（ほかの端末へも伝わるように）
   }
 
+  // コマの最中：その科目の問題番号を流す。先頭の番号に○△×を押すと、次が流れてくる
+  function rvFlowHtml(x) {
+    if (!x || x.p.type !== 'study' || /^過去問/.test(x.p.subj || '')) return '';
+    const t = ymd(today());
+    return [['f', 0], ['e', 2]].filter(([, i]) => x.idxs.includes(i)).map(([b]) => {
+      const s = Review.stream(S.settings, t, b), [cur, ...rest] = s.next;
+      if (!cur) return '';
+      const last = ui.rvLast && ui.rvLast.b === b && s.done.find(c => c.n === ui.rvLast.n);
+      return `<section class="tile side rv-flow w2" data-b="${b}">
+        <div class="k"><span>${Review.BOOKS[b].name}の問題</span>${last ? `<button type="button" class="rv-undo" data-action="rvmark" data-b="${b}" data-n="${last.n}" data-r="${last.st.result}" aria-label="問${last.n}の${RV[last.st.result]}を取り消す">問${last.n} ${RV[last.st.result]} ↩</button>` : ''}<span class="num">今日 ${s.done.length}</span></div>
+        <div class="rv-strip"><div class="rv-cur"><span class="num">問${cur.n}</span><span class="rv-rs">${rvBtns(b, cur.n, '')}</span></div>
+          <ol class="rv-next">${rest.map(c => `<li class="num">${c.n}</li>`).join('')}</ol></div>
+      </section>`;
+    }).join('');
+  }
+
   function renderCal() {
     const t = today(), cur = weekOf(t);
     const w = Math.max(1, Math.min(N, cur + ui.calOffset));
@@ -1289,7 +1305,9 @@
       ['d-exam', `<div><div class="k">試験まで</div><div class="v num">${left > 0 ? `${left}<small>日</small>` : left === 0 ? '今日' : '終了'}</div><div class="s">${mdw(examD())}${left > 0 ? ` · 始めてから${sinceP()}%` : ''}</div></div>`],
       ['d-cum', `${ring(total ? cumA / total : 0)}<div><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s">計画全体の${pct(cumA, total)}%</div></div>`],
     ].filter(Boolean);
-    const side = `${pwBig ? pw : ''}${nowCard}
+    const nowKoma = isT ? timed.find(x => x.p.type === 'study' && !offS(x) && nowMin >= x.a && nowMin < x.b) : null;
+    const flow = rvFlowHtml(nowKoma), pwTop = pwBig && (!flow || rp.lv);   // 問題を流している間は、睡眠の入力欄を下に回す
+    const side = `${pwTop ? pw : ''}${nowCard}${flow}${pwBig && !pwTop ? pw : ''}
       ${half.map(([c, h], i) => { const w2 = i === half.length - 1 && half.length % 2 ? ' w2' : ''; return c ? `<section class="tile ${c}${w2}">${h}</section>` : h.replace('class="tile side slp', `class="tile side slp${w2}`); }).join('')}
       ${goal ? `<section class="tile side d-goal w2">${goal}</section>` : ''}
       <section class="tile side d-memo w2"><div class="k">${w === weekOf(t) ? '今週' : 'この週'}のメモ</div>${memoHtml(w)}</section>
@@ -3330,7 +3348,12 @@
       case 'rvmark': {
         const { b, n, r } = el.dataset, t = ymd(today()), k = Review.key(b, n), st = Review.state(S.settings[k]);
         rvSet(b, n, Review.mark(S.settings[k], t, st.last === t && st.result === r ? '' : r));   // もう一度押すと取り消し
-        save(); render(); break;
+        const answered = !(st.last === t && st.result === r);
+        ui.rvLast = answered ? { b, n: +n } : null;
+        save(); render();
+        const strip = answered && !still() && $view.querySelector(`.rv-flow[data-b="${b}"] .rv-strip`);   // 次の番号が流れてくる
+        if (strip) strip.animate([{ transform: 'translateX(48px)', opacity: .2 }, {}], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+        break;
       }
       case 'rvpick': ui.rvPick = ui.rvPick === el.dataset.k ? null : el.dataset.k; render(); break;
       case 'rvbook': ui.rvBook = el.dataset.b; ui.rvPick = null; render(); break;
