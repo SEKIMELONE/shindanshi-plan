@@ -173,6 +173,7 @@
     if (ui.tab === 'cal' && !ui.day && fitHour()) $view.innerHTML = f();   // 画面の高さに合わせて、1時間の高さを決め直す
     document.body.classList.toggle('on-day', ui.tab === 'cal' && !!ui.day);
     fitEvents();
+    placeFlow();
     moveNow();
     markStuck();
     placeTip();
@@ -414,7 +415,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v179';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v180';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1020,20 +1021,29 @@
     S.settings[k] = value;   // 消すときも '' で残す（ほかの端末へも伝わるように）
   }
 
-  // コマの最中：その科目の問題番号を流す。先頭の番号に○△×を押すと、次が流れてくる
+  // コマの最中：その科目の問題番号を「いまのコマ」の四角の中に流す。解いた番号は左へ薄くなって残り、押すと付け直せる
   function rvFlowHtml(x) {
     if (!x || x.p.type !== 'study' || /^過去問/.test(x.p.subj || '')) return '';
-    const t = ymd(today());
+    const t = ymd(today()), trail = ui.rvTrail || [];
     return [['f', 0], ['e', 2]].filter(([, i]) => x.idxs.includes(i)).map(([b]) => {
-      const s = Review.stream(S.settings, t, b), [cur, ...rest] = s.next;
-      if (!cur) return '';
-      const last = ui.rvLast && ui.rvLast.b === b && s.done.find(c => c.n === ui.rvLast.n);
-      return `<section class="tile side rv-flow w2" data-b="${b}">
-        <div class="k"><span>${Review.BOOKS[b].name}の問題</span>${last ? `<button type="button" class="rv-undo" data-action="rvmark" data-b="${b}" data-n="${last.n}" data-r="${last.st.result}" aria-label="問${last.n}の${RV[last.st.result]}を取り消す">問${last.n} ${RV[last.st.result]} ↩</button>` : ''}<span class="num">今日 ${s.done.length}</span></div>
-        <div class="rv-strip"><div class="rv-cur"><span class="num">問${cur.n}</span><span class="rv-rs">${rvBtns(b, cur.n, '')}</span></div>
-          <ol class="rv-next">${rest.map(c => `<li class="num">${c.n}</li>`).join('')}</ol></div>
-      </section>`;
+      const s = Review.stream(S.settings, t, b), at = c => trail.indexOf(`${b}_${c.n}`);
+      const past = [...s.done].sort((p, q) => at(p) - at(q)), [cur, ...rest] = s.next;
+      const edit = past.find(c => `${b}_${c.n}` === ui.rvEdit), now = edit || cur;
+      if (!now) return '';
+      const done = past.map((c, k) => `<li><button type="button" class="rv-sq past${c === edit ? ' now' : ''}" data-action="rvedit" data-k="${b}_${c.n}" style="opacity:${c === edit ? 1 : Math.max(.22, .65 - (past.length - 1 - k) * .12).toFixed(2)}" aria-label="問${c.n} ${RV[c.st.result]}。押すと付け直す"><span class="num">${c.n}</span><small>${RV[c.st.result]}</small></button></li>`).join('');
+      const next = (cur ? [cur, ...rest] : []).map(c => `<li><span class="rv-sq${c === now ? ' now' : ''}"><span class="num">${c.n}</span></span></li>`).join('');
+      return `<div class="rv-flow" data-b="${b}">
+        <ol class="rv-line" aria-label="${Review.BOOKS[b].name}の問題番号">${done}${next}</ol>
+        <div class="rv-rs">${rvBtns(b, now.n, edit ? edit.st.result : '')}</div>
+      </div>`;
     }).join('');
+  }
+  // 今の番号が、いつも同じ位置（左から3分の1あたり）に来るようにする
+  function placeFlow() {
+    $view.querySelectorAll('.rv-line').forEach(l => {
+      const n = l.querySelector('.now');
+      if (n) l.scrollLeft = n.parentNode.offsetLeft - l.clientWidth * .35;
+    });
   }
 
   function renderCal() {
@@ -1251,6 +1261,8 @@
 
     // 右側：今のコマ
     let nowCard;
+    const nowKoma = isT ? timed.find(x => x.p.type === 'study' && !offS(x) && nowMin >= x.a && nowMin < x.b) : null;
+    const flow = rvFlowHtml(nowKoma);
     const rangeBox = x => { const r = x.p.type !== 'study' ? '' : isRead(x) ? readRange(x) : evRange(x); return r ? `<div class="rg2"><b>今週の範囲</b>${esc(r)}</div>` : ''; };
     if (isT) {
       const live = timed.filter(x => !offS(x));
@@ -1274,7 +1286,7 @@
           <div class="nm">${esc(evName(cur))}</div>
           <div class="big num"><small>残り</small><span data-cd="${e0}">${fmtLeft(e0 - Date.now())}</span></div>
           <div class="bar thin"><i data-left="${s0},${e0}" style="width:${Math.max(0, (e0 - Date.now()) / (e0 - s0) * 100).toFixed(1)}%"></i></div>
-          <div class="s num">${hm(cur.a)}〜${hm(cur.b)}</div>${rangeBox(cur)}${btn}</div>`;
+          <div class="s num">${hm(cur.a)}〜${hm(cur.b)}</div>${flow}${rangeBox(cur)}${btn}</div>`;
       } else if (next) {
         const s0 = atMin(d, next.a);
         // 「休憩中」と出すのは、勉強のコマとコマの間だけ。授業や予定の最中はその名前、それ以外は「次のコマ」
@@ -1305,9 +1317,8 @@
       ['d-exam', `<div><div class="k">試験まで</div><div class="v num">${left > 0 ? `${left}<small>日</small>` : left === 0 ? '今日' : '終了'}</div><div class="s">${mdw(examD())}${left > 0 ? ` · 始めてから${sinceP()}%` : ''}</div></div>`],
       ['d-cum', `${ring(total ? cumA / total : 0)}<div><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s">計画全体の${pct(cumA, total)}%</div></div>`],
     ].filter(Boolean);
-    const nowKoma = isT ? timed.find(x => x.p.type === 'study' && !offS(x) && nowMin >= x.a && nowMin < x.b) : null;
-    const flow = rvFlowHtml(nowKoma), pwTop = pwBig && (!flow || rp.lv);   // 問題を流している間は、睡眠の入力欄を下に回す
-    const side = `${pwTop ? pw : ''}${nowCard}${flow}${pwBig && !pwTop ? pw : ''}
+    const pwTop = pwBig && (!flow || rp.lv);   // 問題を流している間は、睡眠の入力欄を下に回す
+    const side = `${pwTop ? pw : ''}${nowCard}${pwBig && !pwTop ? pw : ''}
       ${half.map(([c, h], i) => { const w2 = i === half.length - 1 && half.length % 2 ? ' w2' : ''; return c ? `<section class="tile ${c}${w2}">${h}</section>` : h.replace('class="tile side slp', `class="tile side slp${w2}`); }).join('')}
       ${goal ? `<section class="tile side d-goal w2">${goal}</section>` : ''}
       <section class="tile side d-memo w2"><div class="k">${w === weekOf(t) ? '今週' : 'この週'}のメモ</div>${memoHtml(w)}</section>
@@ -2537,7 +2548,7 @@
   // ---------- 左右のスワイプで週・日を切り替える（Googleカレンダーと同じ） ----------
   let swipe = null;
   $view.addEventListener('touchstart', e => {
-    if (ui.tab !== 'cal' || e.touches.length !== 1 || !e.target.closest('.cal, .dayview')) { swipe = null; return; }
+    if (ui.tab !== 'cal' || e.touches.length !== 1 || !e.target.closest('.cal, .dayview') || e.target.closest('.rv-line')) { swipe = null; return; }
     const t = e.touches[0];
     swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
   }, { passive: true });
@@ -3349,12 +3360,15 @@
         const { b, n, r } = el.dataset, t = ymd(today()), k = Review.key(b, n), st = Review.state(S.settings[k]);
         rvSet(b, n, Review.mark(S.settings[k], t, st.last === t && st.result === r ? '' : r));   // もう一度押すと取り消し
         const answered = !(st.last === t && st.result === r);
-        ui.rvLast = answered ? { b, n: +n } : null;
+        const editing = ui.rvEdit === `${b}_${n}`, x = `${b}_${n}`;
+        ui.rvTrail = [...(ui.rvTrail || []).filter(y => y !== x || editing), ...(answered && !editing ? [x] : [])];
+        ui.rvEdit = null;
         save(); render();
-        const strip = answered && !still() && $view.querySelector(`.rv-flow[data-b="${b}"] .rv-strip`);   // 次の番号が流れてくる
-        if (strip) strip.animate([{ transform: 'translateX(48px)', opacity: .2 }, {}], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+        if (answered && !editing && !still()) $view.querySelectorAll(`.rv-flow[data-b="${b}"] .rv-line li`).forEach(li =>   // 次の番号が流れてくる
+          li.animate([{ transform: 'translateX(54px)' }, {}], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' }));
         break;
       }
+      case 'rvedit': ui.rvEdit = ui.rvEdit === el.dataset.k ? null : el.dataset.k; render(); break;
       case 'rvpick': ui.rvPick = ui.rvPick === el.dataset.k ? null : el.dataset.k; render(); break;
       case 'rvbook': ui.rvBook = el.dataset.b; ui.rvPick = null; render(); break;
       case 'rvprior': {
