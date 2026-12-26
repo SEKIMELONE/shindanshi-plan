@@ -135,7 +135,7 @@
 [data-design="pop"] .ev.ghost { box-shadow: var(--pop); border: 1.5px solid var(--ink); }
 [data-design="pop"] .ev.editing { opacity: .3; }
 [data-design="pop"] .nowline { background: var(--accent); height: 2.5px; }
-[data-design="pop"] .nowline::before { background: var(--accent); border: 2px solid var(--ink); width: 12px; height: 12px; left: -6px; top: -5px; }
+[data-design="pop"] .nowline::before { background: var(--accent); border: 2px solid var(--ink); box-sizing: border-box; width: 15.5px; height: 15.5px; left: -6px; top: -6.5px; }   /* 線（2.5px）のまん中に丸の中心を合わせる：(2.5 - 15.5) / 2 */
 
 [data-design="pop"] .side .nm, [data-design="pop"] .side .big, [data-design="pop"] .side .mid b { font-weight: 900; }
 [data-design="pop"] .live { background: var(--accent); box-shadow: 0 0 0 1.5px var(--ink); }
