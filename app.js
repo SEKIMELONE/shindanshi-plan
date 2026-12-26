@@ -414,7 +414,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v177';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v178';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1305,7 +1305,7 @@
         <div class="cal-sticky">
           <div class="cal-weekbar">
             <button class="navbtn" data-action="dayshift" data-v="-1" aria-label="前の日">${icon('back')}</button>
-            <span class="num">${mdw(d)}${isT ? '' : '<button class="wk-now" data-action="daytoday">今日</button>'}</span>
+            <span class="num">${mdw(d)}</span>
             <button class="navbtn" data-action="dayshift" data-v="1" aria-label="次の日">${icon('fwd')}</button>
           </div>
           <div class="cal-row cal-head"><div class="gutter"></div>${head}</div>
@@ -3350,7 +3350,6 @@
       case 'memo': editMemo(el); break;
       case 'openday': case 'dayjump': ui.day = el.dataset.d; ui.scrollNow = true; render(); break;
       case 'dayshift': ui.day = ymd(addDays(parse(ui.day), +el.dataset.v)); ui.scrollNow = true; render(); break;
-      case 'daytoday': ui.day = ymd(today()); ui.scrollNow = true; render(); break;
       case 'dayback': backToWeek(); ui.scrollNow = true; render(); break;
       case 'quickdone': {
         const uid = el.dataset.u, on = toggleCheck(el.dataset.d, uid);
