@@ -415,7 +415,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v183';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v184';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -1809,7 +1809,7 @@
     $arrow.style.left = `${ax - left + SHEET_PAD + dx}px`; $arrow.style.top = `${ay - top + SHEET_PAD + dy}px`;
   };
   const sheetOpen = () => $sheet.open;
-  const DUR_CHIPS = [[POMO, '25分'], [60, '1時間'], [90, '1.5時間'], [120, '2時間'], [180, '3時間']];
+  const DUR_CHIPS = [[POMO, '25分'], [50, '50分'], [60, '1時間'], [80, '80分'], [90, '1.5時間']];
   // くり返しの選択肢（その日の曜日・日付に合わせて書く）
   const repeatOpts = day => [['daily', '毎日'], ['weekly', '毎週'], ['biweekly', '2週間ごと'], ['weekdays', '平日'], ['monthly', `毎月${day.getDate()}日`], ['yearly', '毎年']];
   const byWeekday = d => d.repeat === 'weekly' || d.repeat === 'biweekly';
