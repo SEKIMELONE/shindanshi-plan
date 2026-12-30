@@ -96,7 +96,7 @@
   }
 
   // 「今週のメイン科目」「2つ目のメイン科目」を週次計画から決める（△×や維持の列は除く）
-  const MAINT = /△|×|^土|^毎日|維持/;
+  const MAINT = /△|×|^土|^毎日|維持|過去問/;
   function mainSubjects(w) {
     const r = [];
     for (let i = 0; i < STUDY_N; i++) { const t = range(w, i); if (t && !MAINT.test(t)) r.push(i); }
@@ -415,7 +415,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v184';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v185';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
