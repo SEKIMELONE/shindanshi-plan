@@ -624,12 +624,11 @@ body.bar-hidden .selbar { bottom: calc(env(safe-area-inset-bottom) + 14px); }
 .rl-b span { font-size: 9.5px; font-weight: 700; line-height: 1; white-space: nowrap; color: var(--text); }
 .rl-ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .rl-b .lv-ic { width: 26px; height: 15px; margin: 2px 0 3px; }
-.rl.lv-low .rl-b, .rl.lv-ultra .rl-b, .rl.hot .rl-b { color: var(--now); }
-.rl.lv-rest .rl-b, .rl.lv-full .rl-b { color: var(--good); }
-.rl.ask .rl-b::after { content: ""; position: absolute; right: 5px; top: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--now); }
+.rl.hot .rl-b { color: var(--now); }
+.rl.lv-full .rl-b { color: var(--good); }
 .rl.open .rl-b { background: var(--accent-soft); }
 .rl-tip { display: none; position: absolute; left: 16px; right: 16px; top: 100%; z-index: 1; cursor: default; }
-.rl:not(.pin) .rl-tip { pointer-events: none; }
+.rl:not(.pin):not(.act) .rl-tip { pointer-events: none; }
 .rl.open .rl-tip { display: block; transform: translateY(calc(var(--up, 0px) * -1)); }
 .rl-box { padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); font-size: 13.5px; max-height: calc(100vh - 90px); overflow: auto; }
 .rl-t { display: block; font-size: 13.5px; }
@@ -1141,6 +1140,16 @@ details.set-card .steps { margin: 0 0 12px; font-size: 13px; color: var(--muted)
 .rv-pick { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .rv-pick small { color: var(--muted); }
 
+/* 過去問 */
+.rv-kind { margin: 0; }
+.mk-y { flex-wrap: wrap; margin: 8px 0 0; }
+.mk-y .chip small { margin-left: 5px; font-weight: 700; opacity: .75; }
+.rv-tabs { flex-wrap: wrap; }
+.rv-card .rv-top { font-size: 13px; }
+.rv-top > .mk-q { font-size: 17px; color: var(--text); }
+.rv-flow + .rv-grid { margin-top: 12px; }
+.mk-go { margin-top: 8px; }
+
 .rv-flow { --ok: #1f9d55; --mid: #d98e00; --ng: #d93a3a; margin-top: 12px; padding: 10px 10px 12px; border-radius: 18px; background: var(--bg); }
 .rv-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; padding: 0 2px; }
 .rv-top > b { color: var(--muted); }
@@ -1159,6 +1168,7 @@ details.set-card .steps { margin: 0 0 12px; font-size: 13px; color: var(--muted)
 .rv-sq.past.d { border-color: var(--mid); background: color-mix(in srgb, var(--mid) 18%, var(--surface)); color: var(--mid); }
 .rv-sq.past.x { border-color: var(--ng); background: color-mix(in srgb, var(--ng) 16%, var(--surface)); color: var(--ng); }
 .rv-sq.now, .rv-sq.past.now { width: 76px; height: 76px; border-radius: 22px; background: var(--text); border-color: var(--text); color: var(--bg); font-size: 30px; font-weight: 900; }
+.rv-sq .num.lg { font-size: .72em; }
 .rv-sq.now small { opacity: .7; font-size: 11px; margin-bottom: 1px; }
 .rv-flow .rv-rs { gap: 8px; margin-top: 6px; }
 .rv-flow .rv-r { flex: 1; width: auto; height: 52px; border: 2px solid; border-radius: 16px; font-size: 24px; transition: transform .12s ease-out; }

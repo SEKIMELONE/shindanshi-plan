@@ -123,7 +123,8 @@
   const setWk = (w, patch) => { S.weeks[w] = { ...wk(w), ...patch }; };
   // 記録のキー：時間割の行 "3"、25分に分けたコマ "3.0"〜"3.2"、追加のコマ "p0"…
   const POMO = 25, BREAK = 5;
-  const unitHours = id => (/^p|\./.test(id) ? POMO / 60 : (SLOTS[+id] ? SLOTS[+id].hours : 0));
+  const MOCK_MIN = [60, 60, 90, 90, 60, 60, 90];   // 過去問1年分の長さ（本番の試験時間。科目の列の順）
+  const unitHours = id => (/^k\d+$/.test(id) ? (PLAN.mocks[id.slice(1)] ? MOCK_MIN[PLAN.mocks[id.slice(1)][2]] / 60 : 0) : /^p|\./.test(id) ? POMO / 60 : (SLOTS[+id] ? SLOTS[+id].hours : 0));
   function dayHours(key) {
     const c = S.checks[key]; let h = 0;
     if (c) for (const id in c) if (c[id]) h += unitHours(id);
@@ -218,7 +219,7 @@
   function playMotion(navFrom) {
     const a = seen, b = seen = view();
     if (!a) return;   // 開いた直後は、すぐ見せる
-    if (a.tab !== b.tab) mo = { type: b.tab === 'cal' ? 'cal' : 'chart' };
+    if (a.tab !== b.tab) mo = { type: { cal: 'cal', overview: 'chart' }[b.tab] || 'page' };
     else if (b.tab === 'cal' && a.day !== b.day) mo = !a.day ? { type: 'open' } : !b.day ? { type: 'close', col: (parse(a.day).getDay() + 6) % 7 } : { type: 'slide', v: a.day < b.day ? 1 : -1, from: weekOf(parse(a.day)) === weekOf(parse(b.day)) ? (parse(a.day).getDay() + 6) % 7 : null };
     else if (b.tab === 'cal' && !b.day && a.off !== b.off) mo = { type: 'slide', v: a.off < b.off ? 1 : -1 };
     else if (!mo || performance.now() - mo.at > MOTION_MS) return;
@@ -238,6 +239,7 @@
       go($nav.querySelector('span'), { opacity: 0, transform: 'translateY(6px)' }, 260, 90);
     }
     if (mo.type === 'chart') return chartMotion(go, all, past);
+    if (mo.type === 'page') return all('.rv-card').forEach(e => go(e, { opacity: 0, transform: 'translateY(14px)' }, 300));   // 復習の画面
     // カレンダー：線はそのまま、中の予定だけを列ごとに少しずらして動かす
     const v = mo.v || 0, c0 = mo.type === 'close' ? mo.col : v < 0 ? 6 : 0;
     const from = mo.type === 'slide' ? { opacity: 0, transform: `translateX(${v * 26}px)` } : mo.type === 'open' ? { opacity: 0 } : { opacity: 0, transform: mo.type === 'close' ? 'scale(.92)' : 'translateY(14px)' };
@@ -415,7 +417,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v186';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v187';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -499,7 +501,22 @@
     }
     return out;
   }
-  const unitsOf = d => baseUnits(d).concat(weekExtras(weekOf(d)).filter(x => x.date === ymd(d)).map(x => x.u));
+  // 過去問のコマ（1年分を本番と同じ長さで）と、その直しのコマ（25分）。時間割とは別に、plan.js の mocks に日付で並べてある
+  // 番号（k3、k4.0）は並びの位置で決まり、記録や移動の目印になる。mocks は末尾に足すだけにして、使い始めた行は書き換えない
+  function mockUnits(d) {
+    const k = ymd(d), out = [];
+    PLAN.mocks.forEach(([date, at, i, kind, n], r) => {
+      if (date !== k) return;
+      const [h, m] = at.split(':').map(Number), exam = kind === 'e', dur = exam ? MOCK_MIN[i] : POMO;
+      for (let j = 0; j < (exam ? 1 : n); j++) {
+        const a0 = h * 60 + m + j * (POMO + BREAK), uid = exam ? `k${r}` : `k${r}.${j}`;
+        out.push({ uid, mock: exam ? 'exam' : 'fix', text: `${SUBJ[i]}：${exam ? '過去問' : '過去問の直し'}`, a0, dur, hours: dur / 60,
+          s: { i: uid, day: DAYS[d.getDay()], period: '過去問', time: `${hm(a0)}〜${hm(a0 + dur)}`, a: a0, b: a0 + dur, hours: dur / 60 } });
+      }
+    });
+    return out;
+  }
+  const unitsOf = d => baseUnits(d).concat(weekExtras(weekOf(d)).filter(x => x.date === ymd(d)).map(x => x.u), mockUnits(d));
   const findUnit = (key, uid) => unitsOf(parse(key)).find(u => u.uid === String(uid));
 
   // 移動したコマ。キーは「元の日付|コマ」。同じ週の中でしか動かせない
@@ -530,7 +547,7 @@
     const idxs = p.type === 'study' ? subjectsFor(p.subj, w) : [];
     const subjName = isMeta(p.subj) && idxs.length ? idxs.map(i => SUBJ[i]).join('・') : p.subj;
     // コマの短い名前は1科目だけ（過去問のコマは、範囲の科目を並べず「過去問」）
-    const short = p.type === 'lecture' ? p.task : p.subj && p.subj.startsWith('過去問') ? '過去問' : idxs.length ? idxs.map(i => SHORT[SUBJ[i]]).join('・') : (p.subj || p.task);
+    const short = u.mock ? `${u.mock === 'exam' ? '過去問' : '直し'} ${SHORT[SUBJ[idxs[0]]]}` : p.type === 'lecture' ? p.task : p.subj && p.subj.startsWith('過去問') ? '過去問' : idxs.length ? idxs.map(i => SHORT[SUBJ[i]]).join('・') : (p.subj || p.task);
     const c = p.type === 'study' ? (idxs.length ? color(SUBJ[idxs[0]]) : color(OTHER)) : '';
     const key = ymd(date);
     const mv = getMove(key, u);
@@ -623,18 +640,19 @@
     return isRest(d) ? '休養の日には入れられません' : '';
   }
   // 科目ごとにまとめる。低電力の日は、入れてよい科目を先に並べる
+  const stockName = x => (!x.idxs.length ? OTHER : x.u.mock ? `過去問 ${SHORT[SUBJ[x.idxs[0]]]}` : SUBJ[x.idxs[0]]);   // 過去問と直しは、ふだんのコマにまぎれないように別の束にする
   function stockGroups(day) {
     const list = stockList(), groups = [];
     list.forEach(x => {
-      const name = x.idxs.length ? SUBJ[x.idxs[0]] : OTHER;
+      const name = stockName(x);
       let g = groups.find(g => g.name === name);
-      if (!g) groups.push(g = { name, items: [] });
+      if (!g) groups.push(g = { name, mock: !!x.u.mock, c: x.idxs.length ? color(SUBJ[x.idxs[0]]) : color(OTHER), i: x.idxs.length ? x.idxs[0] : STUDY_N, items: [] });
       g.items.push(x);
     });
-    groups.sort((a, b) => SUBJ.indexOf(a.name) - SUBJ.indexOf(b.name));
+    groups.sort((a, b) => b.mock - a.mock || a.i - b.i);
     const srp = day ? restPlan(day) : null, slv = srp && srp.lv;
-    const blocked = nm => slv === 'ultra' || (slv === 'low' && (srp.done >= srp.cap || nm === FIN_SUBJ || (nm === ECO_SUBJ && !srp.eco) || nm === OTHER));
-    if (slv === 'low') groups.sort((a, b) => blocked(a.name) - blocked(b.name) || (a.name === ECO_SUBJ) - (b.name === ECO_SUBJ) || SUBJ.indexOf(a.name) - SUBJ.indexOf(b.name));
+    const blocked = nm => slv === 'ultra' || (slv === 'low' && (srp.done >= srp.cap || /^過去問/.test(nm) || nm === FIN_SUBJ || (nm === ECO_SUBJ && !srp.eco) || nm === OTHER));
+    if (slv === 'low') groups.sort((a, b) => blocked(a.name) - blocked(b.name) || (a.name === ECO_SUBJ) - (b.name === ECO_SUBJ) || a.i - b.i);
     const low = slv === 'low' || slv === 'ultra';
     const msg = !low ? '' : `<p class="lv-note ${slv}">${lvIcon(slv)}<span>${LEVEL[slv][1]}${slv === 'ultra' ? '' : srp.done >= srp.cap ? '・今日の分は終わり' : srp.need ? `・あと${srp.need}コマ` : '・足さなくてよい'}</span></p>`;
     const tag = nm => (low && blocked(nm) ? `<em class="lv ${slv}">休み</em>` : slv === 'low' && nm === ECO_SUBJ ? '<em class="lv one">1コマまで</em>' : '');
@@ -657,10 +675,10 @@
     const dayField = ok.length ? `<div class="field"><span>${dayHead}</span><div class="chips stk-days" role="group" aria-label="入れる日">${chips}</div></div>${lvMsg}`
       : `<p class="lv-note rest"><span>この週は入れられる日がありません</span></p>`;
     ui.stockOpen ||= new Set();
-    const rows = groups.map(g => `<details class="stk-g" style="--c:${color(g.name)}" data-g="${esc(g.name)}"${ui.stockOpen.has(g.name) ? ' open' : ''}>
-        <summary><span class="dot" style="background:${color(g.name)}"></span>${esc(g.name)}${tag(g.name)}<small class="num">${g.items.length}コマ・${fmtH(g.items.reduce((a, x) => a + x.hours, 0))}h</small></summary>
+    const rows = groups.map(g => `<details class="stk-g" style="--c:${g.c}" data-g="${esc(g.name)}"${ui.stockOpen.has(g.name) ? ' open' : ''}>
+        <summary><span class="dot" style="background:${g.c}"></span>${esc(g.name)}${tag(g.name)}<small class="num">${g.items.length}コマ・${fmtH(g.items.reduce((a, x) => a + x.hours, 0))}h</small></summary>
         <ul>${g.items.map(x => { const mk = moveKey(x.key, x.uid);
-          return `<li><div class="stk-tx"><b>${mdw(x.date)}</b><small>${fmtGain(x.hours)}</small></div>
+          return `<li><div class="stk-tx"><b>${mdw(x.date)}</b><small>${x.u.mock === 'fix' ? '直し ' : ''}${fmtGain(x.hours)}</small></div>
             <button class="btn small primary" type="button" data-dlg="put:${esc(mk)}"${ui.stockDay ? '' : ' disabled'}>入れる</button>
             <button class="btn ghost small stk-x" type="button" data-dlg="drop:${esc(mk)}" aria-label="${mdw(x.date)}の${esc(evName(x))}を消す">✕</button></li>`; }).join('')}</ul>
         <div class="btns stk-gx"><button class="btn ghost small" type="button" data-dlg="dropg:${esc(g.name)}">${esc(g.name)}の${g.items.length}コマをまとめて消す</button></div></details>`).join('');
@@ -684,7 +702,7 @@
         save(); render(); openStock(); toast('消しました'); return false;
       }
       if (op === 'dropg' || op === 'dropall') {
-        const targets = list.filter(x => op === 'dropall' || (x.idxs.length ? SUBJ[x.idxs[0]] : OTHER) === v);
+        const targets = list.filter(x => op === 'dropall' || stockName(x) === v);
         if (!targets.length) return false;
         const what = op === 'dropall' ? `貯めたコマ${targets.length}コマを全部` : `${v}の${targets.length}コマを`;
         if (!confirm(`${what}消します（やらないことにします）。よろしいですか？`)) return false;
@@ -729,7 +747,7 @@
   }
 
   // コマに出すのは科目名だけ。コマごとの中身（新しい範囲・解き直しなど）と番号は、守れないのでやめた（2026-12-23）。何をやるかは「今週の範囲」を見てその場で決める
-  const evName = x => (x.p.type === 'lecture' ? x.p.task : /^過去問/.test(x.p.subj || '') ? (x.idxs.length === 1 ? `過去問（${x.subjName}）` : '過去問') : (x.subjName || x.p.task));
+  const evName = x => (x.u.mock ? `${x.u.mock === 'exam' ? '過去問' : '過去問の直し'}（${x.subjName}）` : x.p.type === 'lecture' ? x.p.task : /^過去問/.test(x.p.subj || '') ? (x.idxs.length === 1 ? `過去問（${x.subjName}）` : '過去問') : (x.subjName || x.p.task));
   const evRange = x => x.idxs.map(j => range(x.w, j)).filter(Boolean).join(' / ');
 
   // mode: 'chip'（週表示の終日）／'week'（週表示）／'day'（日表示）
@@ -817,7 +835,7 @@
     // 経済は解説を読むだけの1コマまで。もう終えていれば残りは休み
     const ecoDone = real.some(x => x.done && hasSubj(x, ECO_SUBJ));
     const nw = new Date(), nowM = diff(today(), d) === 0 ? nw.getHours() * 60 + nw.getMinutes() : -1, past = x => ((x.b ?? 9999) <= nowM ? 1 : 0);
-    const cand = rp.done >= rp.cap ? [] : real.filter(x => !x.done && !hasSubj(x, FIN_SUBJ) && !/^過去問/.test(x.p.subj) && !(ecoDone && hasSubj(x, ECO_SUBJ)));
+    const cand = rp.done >= rp.cap ? [] : real.filter(x => !x.done && !hasSubj(x, FIN_SUBJ) && !x.u.mock && !/^過去問/.test(x.p.subj) && !(ecoDone && hasSubj(x, ECO_SUBJ)));
     // 今日は、過ぎたコマよりこれから来るコマを先に選ぶ
     cand.slice().sort((p, q) => past(p) - past(q)).forEach(x => {
       if (rp.picks.length >= rp.cap - rp.done || (hasSubj(x, ECO_SUBJ) && rp.picks.some(y => hasSubj(y, ECO_SUBJ)))) return;
@@ -851,8 +869,8 @@
     l.forEach(x => { const nm = x.short; const o = g.get(nm) || { n: 0, c: x.c }; o.n++; g.set(nm, o); });
     return [...g].map(([nm, o]) => `<span class="sc" style="--c:${o.c || 'var(--faint)'}">${esc(nm)}<b class="num">×${o.n}</b></span>`).join('');
   };
-  // 睡眠の入力と、その日の過ごし方。mode：'side'＝1日の画面の右側、'tip'＝左のバーの吹き出し
-  function powerHtml(d, mode, plan) {
+  // 睡眠の入力と、その日の過ごし方（1日の画面の右側）
+  function powerHtml(d, plan) {
     const n = diff(today(), d), k = ymd(d), r = slpRec(k), pl = plan || restPlan(d), lv = pl.lv;
     if (n > 0 && lv !== 'rest') return '';
     const btn = (a, txt, more = '') => `<button class="chip" type="button" data-action="${a}" data-d="${k}"${more}>${txt}</button>`;
@@ -890,9 +908,9 @@
       }
     }
     const head = lv ? LEVEL[lv][1] : none ? (n === 0 ? '昨日の睡眠' : '睡眠の記録なし') : 'がんばる日';
-    const edit = n > 0 || (open && none) || (mode === 'tip' && !lv && !none && !open) ? '' : btn('slp-edit', open ? '閉じる' : none ? (lv === 'rest' ? '睡眠を入れる' : '入れる') : '直す');
+    const edit = n > 0 || (open && none) ? '' : btn('slp-edit', open ? '閉じる' : none ? (lv === 'rest' ? '睡眠を入れる' : '入れる') : '直す');
     const body = `<div class="slp-hd${lv || none ? '' : ' full'}">${lv || !none ? lvIcon(lv) : ''}<b>${head}</b>${edit}</div>${sub ? `<p class="slp-why">${esc(sub)}</p>` : ''}${main ? `<div class="slp-main">${main}</div>` : ''}${form}${n === 0 && !open ? bedNote(d) : ''}`;
-    return mode === 'side' ? `<div class="tile side slp ${lv}${lv || open ? ' w2' : ''}">${body}</div>` : body;
+    return `<div class="tile side slp ${lv}${lv || open ? ' w2' : ''}">${body}</div>`;
   }
   // 低電力の日の上限に届いたら、「記録しました」に続けて知らせる
   function doneMsg(txt, d) {
@@ -952,7 +970,6 @@
 
   // 週と1日の画面の左のバー（スマホは上の段）：印と短い数字だけ出し、中身はカーソルを合わせる（指ならタップする）と吹き出しで出す
   const RAIL_IC = {
-    moon: '<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/>',
     exam: '<path d="M6 21V4M6 5h11.5l-2.2 3.7 2.2 3.8H6"/>',
     total: '<path d="M4.5 19.5h15M7 16v-4M12 16V6M17 16V9.5"/>',
     review: '<path d="M19 12a7 7 0 1 1-2.1-5M17 3.5V7.2h-3.7"/>',
@@ -961,31 +978,54 @@
   };
   const railIc = n => `<svg class="rl-ic" viewBox="0 0 24 24" aria-hidden="true">${RAIL_IC[n]}</svg>`;
   const GEAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>';
-  function railHtml(w, cur, day) {
-    const t = today(), sd = day && (diff(t, day) < 0 || restPlan(day).lv === 'rest') ? day : t, isT = diff(t, sd) === 0,   // 1日の画面では、その日の睡眠と過ごし方
-       left = diff(t, examD()), ew = examWeek() === w;
+  function railHtml(w, cur) {
+    const t = today(), left = diff(t, examD()), ew = examWeek() === w;
     const cumA = sumTo(actual, cur), total = sumTo(target, N), goal = goalHtml();
-    const lv = restPlan(sd).lv, r = slpRec(ymd(sd)), ask = isT && !r.h && !r.sick && !r.mind && lv !== 'rest';
     const exam = left > 0 ? `<span class="num">${left}</span><small>日</small>` : left === 0 ? '今日' : '終了';
     const item = (k, name, ic, label, body, cls = '') => (!body ? '' : `<div class="rl${cls}${ui.tip && ui.tip.k === k ? ` open${ui.tip.pin ? ' pin' : ''}` : ''}" data-tip="${k}">
         <button class="rl-b" type="button" data-action="tip" aria-label="${name}" aria-expanded="${!!(ui.tip && ui.tip.k === k)}">${ic}<span class="num">${label}</span></button>
         <div class="rl-tip" role="group" aria-label="${name}"><div class="rl-box">${body}</div></div></div>`);
     return `<div class="rail">
-      ${item('slp', ask ? '今日の睡眠（まだ入れていない）' : `${isT ? '今日' : mdw(sd)}の過ごし方`, lv || r.h ? lvIcon(lv) : railIc('moon'), lv ? { low: '低電力', ultra: '超低電力', rest: '休養' }[lv] : r.h ? 'がんばる' : '睡眠', `<div class="slp ${lv || ''}">${powerHtml(sd, 'tip')}</div>`, `${lv ? ` lv-${lv}` : r.h ? ' lv-full' : ''}${ask ? ' ask' : ''}`)}
       ${item('exam', '試験まで', railIc('exam'), left > 0 ? `${left}日` : left === 0 ? '今日' : '終了', `<div class="stat"><div class="k">試験まで</div><div class="v">${exam}</div>
         <div class="s">${left > 0 ? `${mdw(examD())} · あと約${Math.round(left / 7)}週` : `${md(examD())}・${md(addDays(examD(), 1))}`}</div>${left > 0 ? `<div class="s since">始めてから<b>${sinceP()}%</b></div>` : ''}</div>${ew ? `<p class="rl-p"><b>この週は1次試験</b>　${mdw(examD())}・${mdw(addDays(examD(), 1))}</p>` : ''}`, ew ? ' hot' : '')}
       ${item('total', '累計の勉強時間', railIc('total'), `${pct(cumA, total)}%`, `<div class="stat"><div class="k">累計</div><div class="v num">${fmtH(cumA)}<small>/${fmtH(total)}h</small></div><div class="s since">計画全体の<b>${pct(cumA, total)}%</b></div></div>`)}
       ${item('goal', '最低限の目標', railIc('goal'), '最低限', goal)}
       <div class="rl"><button class="rl-b" type="button" data-action="review" aria-label="問題の復習">${railIc('review')}<span class="num">復習 ${Review.queue(S.settings, ymd(today())).todo.length}</span></button></div>
-      ${item('pose', '姿勢', railIc('pose'), '姿勢', poseHtml(), poseOn(ymd(t)) ? ' lv-full' : '')}
+      ${item('pose', '姿勢', railIc('pose'), '姿勢', poseHtml(), ` act${poseOn(ymd(t)) ? ' lv-full' : ''}`)}
     </div>`;
   }
 
   // ---------- 問題の復習（決まりと計算は review.js） ----------
   const RV = { o: '○', d: '△', x: '×' };
-  const rvBtns = (b, n, now) => Object.entries(RV).map(([r, t]) =>
-    `<button type="button" class="rv-r ${r}" data-action="rvmark" data-b="${b}" data-n="${n}" data-r="${r}" aria-pressed="${now === r}" aria-label="${Review.BOOKS[b].name} 問${n} ${t}">${t}</button>`).join('');
+  const rvName = b => (Review.BOOKS[b] ? Review.BOOKS[b].name : `${Review.MOCKS[b[0]].name} 令和${b.slice(1)}年度`);   // 'e'＝問題集、'e6'＝過去問の令和6年度
+  const rvBtns = (b, n, now, fix) => Object.entries(RV).map(([r, t]) =>
+    `<button type="button" class="rv-r ${r}" data-action="rvmark" data-b="${b}" data-n="${n}" data-r="${r}"${fix ? ' data-fix="1"' : ''} aria-pressed="${now === r}" aria-label="${rvName(b)} 問${n} ${t}">${t}</button>`).join('');
+  // 復習の画面の上の切り替え
+  const rvKinds = () => `<div class="rv-tabs rv-kind">${[['book', '問題集'], ['mock', '過去問']].map(([k, t]) => `<button type="button" class="chip" data-action="rvkind" data-k="${k}" aria-pressed="${(ui.rvKind || 'book') === k}">${t}</button>`).join('')}</div>`;
+  // 過去問の○△×：科目と年度を選んで、番号の順に押していく。番号を押すと、その問に移って付け直せる
+  const mockBook = x => (x && x.u.mock ? Object.keys(Review.MOCKS).find(b => Review.MOCKS[b].s === x.idxs[0]) : null);
+  function openMock(b) {
+    ui.tab = 'review'; ui.rvKind = 'mock'; ui.mkB = b; ui.mkY = Review.mockNext(S.settings, b); ui.mkN = null;
+    window.scrollTo(0, 0); render();
+  }
+  function renderMock() {
+    const t = ymd(today()), b = ui.mkB || 'e';
+    if (!Review.MOCKS[b].years[ui.mkY]) ui.mkY = Review.mockNext(S.settings, b);
+    const y = ui.mkY, m = Review.mock(S.settings, b, y), cur = m.list.find(c => c.n === ui.mkN) || m.left[0];
+    const years = Review.mockYears(b).map(v => { const o = Review.mock(S.settings, b, v), n = o.list.length - o.left.length;
+      return `<button type="button" class="chip" data-action="mkyear" data-y="${v}" aria-pressed="${v === y}">令和${v}${n ? `<small class="num">${o.first}/${n}</small>` : ''}</button>`; }).join('');
+    const cells = m.list.map(c => `<button type="button" class="rv-n ${c.st.result}${c === cur ? ' on' : ''}" data-action="mkpick" data-n="${c.n}" aria-label="第${c.n}問${c.st.result ? ` ${RV[c.st.result]}` : ''}">${c.n}</button>`).join('');
+    const tally = Object.entries(RV).map(([r, s]) => `<span class="rv-t ${r}">${s}<b class="num">${m.list.filter(c => c.st.result === r).length}</b></span>`).join('');
+    return `<div class="rv">${rvKinds()}
+      <section class="rv-card"><div class="rv-tabs">${Object.entries(Review.MOCKS).map(([k, x]) => `<button type="button" class="chip" data-action="mkbook" data-b="${k}" aria-pressed="${k === b}">${x.name}</button>`).join('')}</div>
+        <div class="rv-tabs mk-y">${years}</div>
+        <div class="rv-flow"><div class="rv-top"><b class="mk-q">${cur ? `第${cur.n.replace('-', '問 設問')}${cur.n.includes('-') ? '' : '問'}` : `○ ${m.first} / ${m.list.length}`}</b><span>${tally}</span></div>
+          ${cur ? `<div class="rv-rs">${rvBtns(b + y, cur.n, cur.st.last === t ? cur.st.result : '')}</div>` : ''}</div>
+        <div class="rv-grid">${cells}</div></section>
+    </div>`;
+  }
   function renderReview() {
+    if (ui.rvKind === 'mock') { $title.textContent = '復習'; return renderMock(); }
     const t = ymd(today()), q = Review.queue(S.settings, t), pick = ui.rvPick;
     $title.textContent = '復習';
     // 今日の並びは、解いても動かさない（押した行がその場に残るように）
@@ -1009,7 +1049,7 @@
       return `<section class="rv-ch"><div class="rv-h"><h3>${name}</h3>${fresh ? `<button type="button" class="rv-prior" data-action="rvprior" data-b="${tab}" data-from="${from}" data-to="${to}">1回済にする</button>` : ''}</div>
         <div class="rv-grid">${cells}</div>${inHere ? `<div class="rv-pick"><b>問${pn}</b><span class="rv-rs">${rvBtns(pb, pn, st.last === t ? st.result : '')}</span><small>${st.due ? `次は${md(parse(st.due))}` : ''}</small></div>` : ''}</section>`;
     }).join('');
-    return `<div class="rv">
+    return `<div class="rv">${rvKinds()}
       <section class="rv-card"><div class="rv-h"><h2>今日</h2><span class="num">${q.done.length} / ${q.done.length + q.todo.length}</span></div>
         ${rows ? `<ul class="rv-list">${rows}</ul>` : '<p class="rv-none">今日の分はありません</p>'}</section>
       <section class="rv-card"><div class="rv-tabs">${Object.entries(Review.BOOKS).map(([b, x]) => `<button type="button" class="chip" data-action="rvbook" data-b="${b}" aria-pressed="${tab === b}">${x.name}</button>`).join('')}</div>${chapters}</section>
@@ -1021,22 +1061,24 @@
   }
 
   // コマの最中：その科目の問題番号を「いまのコマ」の四角の中に流す。解いた番号は左へ薄くなって残り、押すと付け直せる
+  // 過去問の直しのコマでは、△か×だった問だけを流す
   function rvFlowHtml(x) {
-    if (!x || x.p.type !== 'study' || /^過去問/.test(x.p.subj || '')) return '';
-    const t = ymd(today()), trail = ui.rvTrail || [];
-    return [['f', 0], ['e', 2]].filter(([, i]) => x.idxs.includes(i)).map(([b]) => {
-      const s = Review.stream(S.settings, t, b), at = c => trail.indexOf(`${b}_${c.n}`);
+    if (!x || x.p.type !== 'study' || x.u.mock === 'exam' || (!x.u.mock && /^過去問/.test(x.p.subj || ''))) return '';
+    const t = ymd(today()), trail = ui.rvTrail || [], fix = !!x.u.mock;
+    return (fix ? [[mockBook(x), 0]] : [['f', 0], ['e', 2]].filter(([, i]) => x.idxs.includes(i))).map(([book]) => {
+      const s = fix ? Review.mockStream(S.settings, t, book) : Review.stream(S.settings, t, book), id = c => `${c.b}_${c.n}`, at = c => trail.indexOf(id(c));
       const past = [...s.done].sort((p, q) => at(p) - at(q)), [cur, ...rest] = s.next;
-      const edit = past.find(c => `${b}_${c.n}` === ui.rvEdit), now = edit || cur;
+      const edit = past.find(c => id(c) === ui.rvEdit), now = edit || cur;
       if (!now) return '';
-      const done = past.map((c, k) => `<li><button type="button" class="rv-sq past ${c.st.result}${c === edit ? ' now' : ''}" data-action="rvedit" data-k="${b}_${c.n}" style="opacity:${c === edit ? 1 : Math.max(.25, .7 - (past.length - 1 - k) * .12).toFixed(2)}" aria-label="問${c.n} ${RV[c.st.result]}。押すと付け直す"><span class="num">${c.n}</span><small>${RV[c.st.result]}</small></button></li>`).join('');
-      const next = (cur ? [cur, ...rest] : []).map(c => `<li><span class="rv-sq${c === now ? ' now' : ''}">${c === now ? '<small>問</small>' : ''}<span class="num">${c.n}</span></span></li>`).join('');
-      const chapter = (Review.BOOKS[b].ch.find(([, from, to]) => now.n >= from && now.n <= to) || [''])[0];
+      const b = now.b, no = c => `<span class="num${String(c.n).length > 3 ? ' lg' : ''}">${c.n}</span>`;
+      const done = past.map((c, k) => `<li><button type="button" class="rv-sq past ${c.st.result}${c === edit ? ' now' : ''}" data-action="rvedit" data-k="${id(c)}" style="opacity:${c === edit ? 1 : Math.max(.25, .7 - (past.length - 1 - k) * .12).toFixed(2)}" aria-label="問${c.n} ${RV[c.st.result]}。押すと付け直す">${no(c)}<small>${RV[c.st.result]}</small></button></li>`).join('');
+      const next = (cur ? [cur, ...rest] : []).map(c => `<li><span class="rv-sq${c === now ? ' now' : ''}">${c === now ? '<small>問</small>' : ''}${no(c)}</span></li>`).join('');
+      const chapter = fix ? `令和${b.slice(1)}年度` : (Review.BOOKS[b].ch.find(([, from, to]) => now.n >= from && now.n <= to) || [''])[0];
       const tally = Object.entries(RV).map(([r, m]) => `<span class="rv-t ${r}">${m}<b class="num">${s.done.filter(c => c.st.result === r).length}</b></span>`).join('');
-      return `<div class="rv-flow" data-b="${b}">
+      return `<div class="rv-flow" data-b="${book}">
         <div class="rv-top"><b>${chapter}</b><span>${tally}</span></div>
-        <ol class="rv-line" aria-label="${Review.BOOKS[b].name}の問題番号">${done}${next}</ol>
-        <div class="rv-rs">${rvBtns(b, now.n, edit ? edit.st.result : '')}</div>
+        <ol class="rv-line" aria-label="${rvName(b)}の問題番号">${done}${next}</ol>
+        <div class="rv-rs">${rvBtns(b, now.n, edit ? edit.st.result : '', fix)}</div>
       </div>`;
     }).join('');
   }
@@ -1143,14 +1185,14 @@
   // カレンダーのコマを、貯めたコマにあるほかの科目と入れ替える（今週からあとのコマだけ。休養の日はのぞく）
   function swapGroups(x) {
     if (x.p.type !== 'study' || x.done || !x.hours || isRest(x.shown) || diff(weekDaysOf(today())[0], x.shown) < 0) return [];
-    const own = x.idxs.length ? SUBJ[x.idxs[0]] : OTHER;
-    return stockGroups(x.shown).groups.filter(g => g.name !== own);
+    const own = stockName(x);
+    return stockGroups(x.shown).groups.filter(g => g.name !== own && (!(x.u.mock || g.mock) || g.items.some(y => y.u.dur === x.u.dur)));   // 過去問がからむときは、同じ長さどうしだけ
   }
   function openSwap(x) {
     const { tag } = stockGroups(x.shown);
     $form.innerHTML = `<h2>${esc(evName(x))}と入れ替える</h2>
       <p class="small muted">${mdw(x.shown)}${x.a == null ? '' : ` · ${hm(x.a)}〜${hm(x.b)}`}</p>
-      <ul class="es-stk">${swapGroups(x).map(g => `<li><i style="--c:${color(g.name)}"></i><b>${esc(g.name)}</b>${tag(g.name)}<small class="num">${g.items.length}コマ</small>
+      <ul class="es-stk">${swapGroups(x).map(g => `<li><i style="--c:${g.c}"></i><b>${esc(g.name)}</b>${tag(g.name)}<small class="num">${g.items.length}コマ</small>
         <button type="button" class="btn small primary" data-dlg="swap:${esc(g.name)}" aria-label="${esc(g.name)}と入れ替える">入れ替える</button></li>`).join('')}</ul>
       <div class="dlg-actions"><button class="btn" data-dlg="cancel" type="button">閉じる</button></div>`;
     dlgHandler = act => {
@@ -1168,9 +1210,9 @@
     const x = u && slotInfo(u, parse(key));
     if (!x) return;
     const s = x.s, study = x.p.type === 'study';
-    const rng = x.idxs.map(j => [j, range(x.w, j)]).filter(([, r]) => r);
+    const rng = x.u.mock ? [] : x.idxs.map(j => [j, range(x.w, j)]).filter(([, r]) => r);
     const title = evName(x);
-    const when = x.a == null ? (s.day === '毎日' ? '毎日' : x.flex ? '時間未定（25分）' : esc(s.time)) : `${hm(x.a)}〜${hm(x.b)}`;
+    const when = x.a == null ? (s.day === '毎日' ? '毎日' : x.flex ? `時間未定（${x.u.dur || POMO}分）` : esc(s.time)) : `${hm(x.a)}〜${hm(x.b)}`;
     const rp = study ? restPlan(x.shown) : null, rid = `${x.key}|${x.uid}`;
     const lvNote = rp && rp.skip.has(rid) ? `<p class="lv-note ${rp.lv}">${lvIcon(rp.lv)}<span>${LEVEL[rp.lv][1]}・休み</span></p>` : '';
     openDlg(`<h2>${esc(title)}</h2>
@@ -1178,6 +1220,7 @@
       ${lvNote}
       ${x.p.type === 'lecture' ? '<p class="muted">講義</p>' : ''}
       ${rng.length ? `<div class="field"><span>この週の範囲</span>${rng.map(([j, r]) => `<div class="rg"><span class="dot" style="background:${color(SUBJ[j])}"></span><span>${rng.length > 1 ? `<b>${esc(SUBJ[j])}</b>　` : ''}${esc(r)}</span></div>`).join('')}</div>` : ''}
+      ${mockBook(x) ? '<button class="btn mk-go" data-dlg="mock" type="button">○△×を入れる</button>' : ''}
       <div class="dlg-actions">
         ${swapGroups(x).length ? '<button class="btn ghost" data-dlg="swap" type="button">入れ替える</button>' : ''}
         ${study && !x.done && x.hours ? '<button class="btn ghost" data-dlg="stock" type="button">貯めたコマへ</button>' : ''}<span class="spacer"></span>
@@ -1186,6 +1229,7 @@
       </div>`, act => {
       if (act === 'stock') { stockIt(x); save(); render(); toast('「貯めたコマ」に入れました'); return; }
       if (act === 'swap') { openSwap(x); return false; }
+      if (act === 'mock') { openMock(mockBook(x)); return; }
       if (act !== 'toggle') return;
       const on = toggleCheck(key, uid);
       render(); if (on) popSlot(uid, key);
@@ -1264,6 +1308,7 @@
     let nowCard;
     const nowKoma = isT ? timed.find(x => x.p.type === 'study' && !offS(x) && nowMin >= x.a && nowMin < x.b) : null;
     const flow = rvFlowHtml(nowKoma);
+    const mkGo = x => (x && mockBook(x) ? `<button class="btn small mk-go" data-action="mkopen" data-b="${mockBook(x)}">○△×を入れる</button>` : '');
     if (isT) {
       const live = timed.filter(x => !offS(x));
       const cur = live.filter(x => nowMin >= x.a && nowMin < x.b).sort((p, q) => (q.p.type === 'study') - (p.p.type === 'study'))[0];
@@ -1274,7 +1319,7 @@
           <div class="pk">前のコマ</div>
           <div class="pn"><span class="dot" style="background:${prev.c}"></span><span>${esc(evName(prev))}</span><span class="faint num">${hm(prev.a)}〜${hm(prev.b)}</span></div>
           ${prev.done ? '<div class="pill good">✓ 記録済み</div>'
-            : `<button class="btn primary small" data-action="quickdone" data-u="${prev.uid}" data-d="${prev.key}">終わった（＋${fmtGain(prev.hours)}）</button>`}
+            : `<button class="btn primary small" data-action="quickdone" data-u="${prev.uid}" data-d="${prev.key}">終わった（＋${fmtGain(prev.hours)}）</button>`}${mkGo(prev)}
         </div>`;
       if (cur) {
         const s0 = atMin(d, cur.a), e0 = atMin(d, cur.b);
@@ -1286,7 +1331,7 @@
           <div class="nm">${esc(evName(cur))}</div>
           <div class="big num"><small>残り</small><span data-cd="${e0}">${fmtLeft(e0 - Date.now())}</span></div>
           <div class="bar thin"><i data-left="${s0},${e0}" style="width:${Math.max(0, (e0 - Date.now()) / (e0 - s0) * 100).toFixed(1)}%"></i></div>
-          <div class="s num">${hm(cur.a)}〜${hm(cur.b)}</div>${flow}${btn}</div>`;
+          <div class="s num">${hm(cur.a)}〜${hm(cur.b)}</div>${flow}${btn}${flow ? '' : mkGo(cur)}</div>`;
       } else if (next) {
         const s0 = atMin(d, next.a);
         // 「休憩中」と出すのは、勉強のコマとコマの間だけ。授業や予定の最中はその名前、それ以外は「次のコマ」
@@ -1309,7 +1354,7 @@
     }
 
     // 右側：チャートの画面と同じタイルの並び。左のバーの中身（過ごし方・試験まで・累計・最低限）とメモも、押さずに見えるように出す
-    const pw = powerHtml(d, 'side', rp), pwBig = !!pw && (!!rp.lv || pw.includes('slp-form'));   // 低電力・休養の日と、睡眠を入れるときは横いっぱい
+    const pw = powerHtml(d, rp), pwBig = !!pw && (!!rp.lv || pw.includes('slp-form'));   // 低電力・休養の日と、睡眠を入れるときは横いっぱい
     const left = diff(t, examD()), cumA = sumTo(actual, weekOf(t)), total = sumTo(target, N), goal = goalHtml();
     const half = [
       planH || doneH ? ['d-sum', `${ring(planH ? doneH / planH : 0)}<div><div class="k">${isT ? '今日' : 'この日'}の勉強</div><div class="v num">${fmtH(doneH)}<small>/${fmtH(planH)}h</small></div><div class="s">${doneN} / ${todo.length} コマ完了</div></div>`] : null,
@@ -1329,7 +1374,7 @@
 
     return `
       <div class="wk-area">
-      <div class="wk-pin">${railHtml(w, weekOf(t), d)}<button class="gear" type="button" data-action="settings" aria-label="設定">${GEAR}</button></div>
+      <div class="wk-pin">${railHtml(w, weekOf(t))}<button class="gear" type="button" data-action="settings" aria-label="設定">${GEAR}</button></div>
       <div class="cal day" style="--hpx:${DAY_HPX}px">
         <div class="cal-sticky">
           <div class="cal-weekbar">
@@ -1397,7 +1442,7 @@
     const events = weekEvents(days)
       .filter(x => x.a != null && x.col >= 0 && x.col < 7 && (x.p.type === 'study' || (lect && x.p.type === 'lecture')))
       .map(x => {
-        const study = x.p.type === 'study', rng = study ? evRange(x) : '';
+        const study = x.p.type === 'study', rng = study && !x.u.mock ? evRange(x) : '';
         return {
           id: `${x.key}_${x.uid}`,
           title: study ? `${x.done ? '✓ ' : ''}${evName(x)}` : `${evName(x)}（講義）`,
@@ -1966,7 +2011,7 @@
     const ng = stockNg(day), { groups, msg, tag } = stockGroups(day);
     if (!groups.length) return '';
     return ng ? `<p class="es-note">${ng}</p>` : `${msg}<div class="es-stkq" role="group" aria-label="貯めたコマを入れる">${groups.map(g =>
-      `<button type="button" data-es="stkput" data-v="${esc(g.name)}" style="--c:${color(g.name)}" aria-label="${esc(g.name)}のコマを入れる（残り${g.items.length}コマ）">${esc(SHORT[g.name] || g.name)}<small class="num">${g.items.length}</small>${tag(g.name)}</button>`).join('')}</div>`;
+      `<button type="button" data-es="stkput" data-v="${esc(g.name)}" style="--c:${g.c}" aria-label="${esc(g.name)}のコマを入れる（残り${g.items.length}コマ）">${esc(SHORT[g.name] || g.name)}<small class="num">${g.items.length}</small>${tag(g.name)}</button>`).join('')}</div>`;
   }
   function sheetHtml() {
     const d = ui.draft, edit = d.mode === 'edit';
@@ -3324,8 +3369,13 @@
     setTimeout(() => { const l = leaving; leaving = null; sw(); l.forEach(k => k.cancel()); }, 110);
   });
 
-  // 左のバーの吹き出し。カーソルならアイコンに乗っている間だけ出す。押すと出したままになり、中のボタンも使える
+  // 左のバーの吹き出し。カーソルならアイコンに乗っている間だけ出す（中にボタンがあるものは、吹き出しに乗っている間も）。
+  // 押しても出したままにしない。指でタップしたときは、3秒で自分から消える
+  const TIP_MS = 3000;
+  let tipTimer = 0, tipMouse = false;
   function setTip(k, pin = false) {
+    clearTimeout(tipTimer);
+    if (k && pin) tipTimer = setTimeout(() => setTip(null), TIP_MS);
     ui.tip = k ? { k, pin } : null;
     $view.querySelectorAll('.rl').forEach(x => {
       const on = x.dataset.tip === k;
@@ -3345,39 +3395,50 @@
   document.addEventListener('pointerover', e => {
     if (e.pointerType !== 'mouse' || drag || rz || mv) return;
     if (ui.tip && ui.tip.pin) return;
-    const it = e.target.closest?.('.rl-b');
+    const it = e.target.closest?.('.rl-b') || e.target.closest?.('.rl.act.open');
     if (!it) { if (ui.tip) setTip(null); return; }
     if (e.relatedTarget && it.contains(e.relatedTarget)) return;   // アイコンの中で動いただけ
     setTip(it.closest('.rl').dataset.tip);
   });
   document.documentElement.addEventListener('mouseleave', () => { if (ui.tip && !ui.tip.pin) setTip(null); });
-  let tipClosedAt = 0;   // 出したままの吹き出しを閉じるためのタップでは、予定を入れない
+  let tipClosedAt = 0;   // 指で出した吹き出しを閉じるためのタップでは、予定を入れない
+  document.addEventListener('pointerdown', e => { tipMouse = e.pointerType === 'mouse'; }, true);
   document.addEventListener('pointerdown', e => { if (ui.tip && !e.target.closest?.('.rl')) { if (ui.tip.pin) tipClosedAt = Date.now(); setTip(null); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.tip) setTip(null); });
 
   function onAction(el) {
     const a = el.dataset.action;
-    if (a === 'tip') { const k = el.closest('.rl').dataset.tip; setTip(ui.tip && ui.tip.k === k && ui.tip.pin ? null : k, true); return; }
-    if (ui.tip && !/^(slp-|pose$)/.test(a)) setTip(null);
+    if (a === 'tip') {
+      if (tipMouse) return;   // カーソルなら、乗せるだけで出ている
+      const k = el.closest('.rl').dataset.tip; setTip(ui.tip && ui.tip.k === k && ui.tip.pin ? null : k, true); return;
+    }
+    if (ui.tip) setTip(a === 'pose' ? ui.tip.k : null, ui.tip.pin);
     if (a === 'draft') { $sheet.querySelector('.es-title')?.focus(); return; }
     if (sheetOpen() && !closeSheet()) return;   // ほかの操作をしたら、シートは閉じる
     switch (a) {
       case 'review': ui.tab = 'review'; ui.rvList = null; window.scrollTo(0, 0); render(); break;
       case 'rvmark': {
         const { b, n, r } = el.dataset, t = ymd(today()), k = Review.key(b, n), st = Review.state(S.settings[k]);
-        rvSet(b, n, Review.mark(S.settings[k], t, st.last === t && st.result === r ? '' : r));   // もう一度押すと取り消し
-        const answered = !(st.last === t && st.result === r);
+        const fix = !!el.dataset.fix, same = st.last === t && st.result === r && (!fix || st.log.length > 1);
+        rvSet(b, n, (fix ? Review.remark : Review.mark)(S.settings[k], t, same ? '' : r));   // もう一度押すと取り消し
+        const answered = !same;
+        if (ui.tab === 'review') ui.mkN = null;   // 過去問の画面は、まだ付けていない次の問へ
         const editing = ui.rvEdit === `${b}_${n}`, x = `${b}_${n}`;
         ui.rvTrail = [...(ui.rvTrail || []).filter(y => y !== x || editing), ...(answered && !editing ? [x] : [])];
         ui.rvEdit = null;
         save(); render();
-        if (answered && !editing && !still()) $view.querySelectorAll(`.rv-flow[data-b="${b}"] .rv-line li`).forEach(li =>   // 次の番号が流れてくる
+        if (answered && !editing && !still()) $view.querySelectorAll(`.rv-flow[data-b="${b[0]}"] .rv-line li`).forEach(li =>   // 次の番号が流れてくる
           li.animate([{ transform: 'translateX(52px)' }, {}], { duration: 320, easing: 'cubic-bezier(.2, .9, .2, 1)' }));
         break;
       }
       case 'rvedit': ui.rvEdit = ui.rvEdit === el.dataset.k ? null : el.dataset.k; render(); break;
       case 'rvpick': ui.rvPick = ui.rvPick === el.dataset.k ? null : el.dataset.k; render(); break;
       case 'rvbook': ui.rvBook = el.dataset.b; ui.rvPick = null; render(); break;
+      case 'rvkind': ui.rvKind = el.dataset.k; ui.mkN = null; render(); break;
+      case 'mkopen': openMock(el.dataset.b); break;
+      case 'mkbook': ui.mkB = el.dataset.b; ui.mkY = Review.mockNext(S.settings, ui.mkB); ui.mkN = null; render(); break;
+      case 'mkyear': ui.mkY = +el.dataset.y; ui.mkN = null; render(); break;
+      case 'mkpick': ui.mkN = ui.mkN === el.dataset.n ? null : el.dataset.n; render(); break;
       case 'rvprior': {
         const { b, from, to } = el.dataset;
         for (let n = +from; n <= +to; n++) {
