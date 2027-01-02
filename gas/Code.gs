@@ -80,7 +80,7 @@ function saveState_(updatedAt, data) {
 //  { token, op: 'save', updatedAt, data }           … 記録を保管（こちらの方が新しいときだけ）
 //  { token, op: 'cals' }                            … 読めるカレンダーの一覧
 //  { token, op: 'read', ids, from, to }             … 選んだカレンダーの予定を読む
-//  { token, op: 'xmove', cid, eid, start, newStart, newEnd }   … 予定を動かす（start は元の開始時刻）
+//  { token, op: 'xmove', cid, eid, start, newStart, newEnd, allDay }   … 予定を動かす（start は元の開始時刻）
 //  { token, op: 'xedit', cid, eid, start, title, loc, desc }   … 予定の名前・場所・メモを変える（送ったものだけ）
 //  { token, op: 'xdel',  cid, eid, start }                     … 予定を消す（くり返し予定はその回だけ）
 //  { token, op: 'xdelall', cid, eid }                        … くり返し予定をまるごと消す
@@ -112,7 +112,7 @@ function doPost(e) {
   }
 
   const cal = getCalendar_();
-  if (req.ping) return out_({ ok: true, calendar: cal.getName(), version: 10 });
+  if (req.ping) return out_({ ok: true, calendar: cal.getName(), version: 11 });
 
   // 送り先のカレンダーを切り替える（cid の予定の数を数えて返す。apply が true なら切り替える）
   if (req.op === 'usecal') {
@@ -205,7 +205,7 @@ function doPost(e) {
       const ev = findEvent_(c, req.eid, Number(req.start));
       if (!ev) return out_({ ok: false, error: '予定が見つかりません（Googleカレンダー側で変わったかもしれません）' });
       if (req.op === 'xmove') {
-        if (ev.isAllDayEvent()) ev.setAllDayDates(new Date(req.newStart), new Date(req.newEnd));
+        if (req.allDay == null ? ev.isAllDayEvent() : req.allDay) ev.setAllDayDates(new Date(req.newStart), new Date(req.newEnd));   // allDay を送ってきたら、終日と時間つきも切り替える
         else ev.setTime(new Date(req.newStart), new Date(req.newEnd));
       } else if (req.op === 'xcolor') {
         ev.setColor(String(req.color));

@@ -417,7 +417,7 @@
   const TIMED = SLOTS.filter(s => s.a != null);
   const MIN_H = 6;                      // 6時より前は出さない（本人の希望）
   const MAX_H = 24;                     // 夜にも動かせるように24時まで表示
-  const APP_VER = 'v187';   // sw.js の VERSION と同じにする
+  const APP_VER = 'v188';   // sw.js の VERSION と同じにする
   const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 
   // ---------- 25分×3（間に5分休憩）に分けたコマと、休憩で減った分の追加コマ ----------
@@ -516,7 +516,8 @@
     });
     return out;
   }
-  const unitsOf = d => baseUnits(d).concat(weekExtras(weekOf(d)).filter(x => x.date === ymd(d)).map(x => x.u), mockUnits(d));
+  const inPlan = d => { const w = rawWeek(d); return w >= 1 && w <= N; };   // 計画の前と後の日には、コマを出さない
+  const unitsOf = d => !inPlan(d) ? [] : baseUnits(d).concat(weekExtras(weekOf(d)).filter(x => x.date === ymd(d)).map(x => x.u), mockUnits(d));
   const findUnit = (key, uid) => unitsOf(parse(key)).find(u => u.uid === String(uid));
 
   // 移動したコマ。キーは「元の日付|コマ」。同じ週の中でしか動かせない
@@ -1175,7 +1176,7 @@
     const on = !!c[uid];
     if (!Object.keys(c).length) delete S.checks[key];
     // 手入力でマイナスしていた分が、チェックを外したあとに残らないようにする
-    const w = weekOf(parse(key)), ch = checkedHours(w);
+    const mv0 = S.moves[moveKey(key, uid)], w = weekOf(parse(mv0 && mv0.carry ? mv0.d : key)), ch = checkedHours(w);
     if ((wk(w).adj || 0) < -ch) setWk(w, { adj: -ch });
     save();
     if (on && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -1788,11 +1789,15 @@
   // 入れたばかりの予定（body.add）は、Google から番号（eid）が返るまで数秒かかる。その間に直したり動かしたりしたら、番号が返ってから続けて送る（body.of）
   const pend = new WeakMap();
   const canWrite = e => !!e.eid || pend.has(e);
+  let extQ = Promise.resolve();   // 続けて動かしたとき、前の分が終わってから次を送る（同時に送ると、前の場所に戻ることがある）
   async function extOps(ops, optimistic, okMsg) {
     extOpN++; extGen++;
-    const done = [];
+    const done = [], prev = extQ;
+    let free;
+    extQ = new Promise(res => { free = res; });
     ops.forEach(b => { if (b.add) pend.set(b.add, new Promise(res => done.push(res))); });
     if (optimistic) { optimistic(); render(); }
+    await Promise.race([prev, new Promise(res => { setTimeout(res, 45000); })]);   // 返事が来ないままのときは、待つのをやめて送る
     try {
       for (const { add, of, ...body } of ops) {
         if (of && !of.eid) await pend.get(of);
@@ -1806,6 +1811,7 @@
       toast(`うまくいきませんでした：${e.message || e}`);
     }
     done.forEach(res => res());
+    free();
     extOpN--; extGen++;
     Object.values(extCache).forEach(c => { c.at = 0; });
     try { localStorage.setItem(EXT_KEY, JSON.stringify(extCache)); } catch (e) { /* 入らなければ取っておかないだけ */ }   // 読み直す前にアプリを開き直しても、入れた予定が消えて見えないように
@@ -2272,11 +2278,12 @@
     if (!e) return;
     if (sheetOpen() && !closeSheet()) return;
     const s0 = new Date(e.start);
-    const a = s0.getHours() * 60 + s0.getMinutes();
+    // 終日の予定は、終日をやめたときに使う時刻（9:00から1時間）を入れておく
+    const a = e.allDay ? 9 * 60 : s0.getHours() * 60 + s0.getMinutes(), b = e.allDay ? a + 60 : Math.min(24 * 60 - 5, a + Math.round((e.end - e.start) / 60000));
     openSheet({
-      mode: 'edit', key, n, day: ymd(s0), a, b: Math.min(24 * 60 - 5, a + Math.round((e.end - e.start) / 60000)), allDay: !!e.allDay,
+      mode: 'edit', key, n, day: ymd(s0), a, b, allDay: !!e.allDay,
       title: e.title, cid: e.cid, cal: e.cal, label: e.label || '', color: e.color || '', loc: e.loc || '', desc: e.desc || '', rec: e.rec, more: [], open: { loc: !!e.loc, desc: !!e.desc },
-      orig: { day: ymd(s0), a, b: Math.min(24 * 60 - 5, a + Math.round((e.end - e.start) / 60000)), allDay: !!e.allDay, title: e.title, loc: e.loc || '', desc: e.desc || '', label: e.label || '', color: e.color || '' },
+      orig: { day: ymd(s0), a, b, allDay: !!e.allDay, title: e.title, loc: e.loc || '', desc: e.desc || '', label: e.label || '', color: e.color || '' },
     });
   }
 
@@ -2298,7 +2305,11 @@
     const title = (d.title || '').trim();
     if (d.mode === 'add' && !title) { toast('名前を入れてください'); $sheet.querySelector('.es-title')?.focus(); return; }
     if (!d.allDay && !(d.b > d.a)) { toast('終わりは始まりより後にしてください'); return; }
-    const span = x => (d.allDay ? { start: atMin(x, 0), end: atMin(addDays(x, 1), 0) } : { start: atMin(x, d.a), end: atMin(x, d.b) });
+    const e = d.mode === 'edit' ? ((extCache[d.key] || {}).events || [])[d.n] : null, o = d.orig;
+    // 直している予定が、欄に収まらない長さ（何日も続く終日の予定、24時より後に終わる予定）なら、長さを自分で変えないかぎり元の長さのまま
+    const days0 = e && d.allDay && o.allDay ? Math.max(1, Math.round((e.end - e.start) / DAYMS)) : 1;
+    const long = e && !d.allDay && !o.allDay && e.end - e.start > (o.b - o.a) * 60000 && (d.b - d.a === o.b - o.a || d.b === o.b);
+    const span = x => (d.allDay ? { start: atMin(x, 0), end: atMin(addDays(x, days0), 0) } : { start: atMin(x, d.a), end: !long ? atMin(x, d.b) : d.b === o.b ? atMin(x, 0) + e.end - atMin(parse(o.day), 0) : atMin(x, d.a) + e.end - e.start });
     const { start, end } = span(parse(d.day));
     const data = { cid: d.cid, title, allDay: d.allDay, color: d.color, label: d.label, loc: d.loc, desc: d.desc };
     const cal = (S.settings.gcal.read || []).find(c => c.id === d.cid);
@@ -2316,9 +2327,8 @@
       extOps(days.map((x, i) => ({ op: 'xadd', ...data, ...span(x), repeat, add: evs[i] })), () => put(evs), `「${title}」を追加しました${note}`);
       return;
     }
-    const e = ((extCache[d.key] || {}).events || [])[d.n];
     if (!e) { closeSheet(true); return; }
-    const o = d.orig, ops = [], edit = { cid: e.cid, of: e, start: e.start };
+    const ops = [], edit = { cid: e.cid, of: e, start: e.start };
     const tt = title || e.title, ch = {};
     if (tt !== o.title) ch.title = tt;
     if ((d.loc || '') !== o.loc) ch.loc = d.loc || '';
@@ -2326,7 +2336,8 @@
     if (Object.keys(ch).length) ops.push({ op: 'xedit', ...edit, ...ch });
     if (d.label && d.label !== o.label) ops.push({ op: 'xlabel', ...edit, label: d.label });
     else if (d.color && d.color !== o.color) ops.push({ op: 'xcolor', ...edit, color: d.color });
-    if (start !== e.start || end !== e.end) ops.push({ op: 'xmove', ...edit, newStart: start, newEnd: end });
+    const moved = d.day !== o.day || d.allDay !== o.allDay || (!d.allDay && (d.a !== o.a || d.b !== o.b));   // 日時を変えたときだけ送る
+    if (moved) ops.push({ op: 'xmove', ...edit, newStart: start, newEnd: end, allDay: d.allDay });
     const copies = [...d.more].sort().map(parse);
     const evs = copies.map(x => ({ ...newEv(x), title: tt }));
     copies.forEach((x, i) => ops.push({ op: 'xadd', ...data, title: tt, ...span(x), repeat: null, add: evs[i] }));
@@ -2334,7 +2345,7 @@
     if (!ops.length) return;
     extOps(ops, () => {
       put(evs);
-      Object.assign(e, { title: tt, start, end, allDay: d.allDay, loc: d.loc, desc: d.desc });
+      Object.assign(e, { title: tt, loc: d.loc, desc: d.desc }, moved && { start, end, allDay: d.allDay });
       if (d.label) e.label = d.label; else if (d.color) e.color = d.color;
     }, copies.length ? `保存して、ほか${copies.length}日にもコピーしました` : '変更しました');
   }
@@ -2512,7 +2523,9 @@
     finishShown.add(k);
     try { localStorage.setItem(FIN_KEY, JSON.stringify({ d: ymd(today()), keys: [...finishShown] })); } catch (e) { /* 覚えられなくても動く */ }
   };
-  let lastFinishCheck = Date.now(), titleBlink = 0;
+  // アプリを閉じている間に終わったコマも、30分以内なら開いたときに知らせる
+  const FIN_BACK = 30 * 60000;
+  let lastFinishCheck = Date.now() - FIN_BACK, finWait = Date.now() + 12000, titleBlink = 0;
 
   // 今日の勉強のコマ（時間つき・今日に置いてあるもの）
   function todayStudy() {
@@ -2522,10 +2535,11 @@
       .sort((p, q) => p.a - q.a);
   }
 
-  function checkFinished(lookbackMs) {
+  function checkFinished() {
     if (document.hidden) return;
+    if (cBusy && Date.now() < finWait) return;   // 開いた直後は記録を読み終わるまで待つ（ほかの端末で「終わった」にしたコマを知らせないため）
     if ($dlg.open || sheetOpen() || drag || document.querySelector('.finish')) return;   // 閉じたあとに知らせる（時刻は進めない）
-    const now = Date.now(), since = lookbackMs ? now - lookbackMs : lastFinishCheck;
+    const now = Date.now(), since = Math.max(lastFinishCheck, now - FIN_BACK);
     lastFinishCheck = now;
     const t = today();
     const ended = todayStudy().filter(x => {
@@ -2541,7 +2555,7 @@
     const t = today(), nowMin = new Date().getHours() * 60 + new Date().getMinutes();
     // 低電力の日：これで上限に届くなら、次のコマは出さない
     const rp = restPlan(t), last = rp.lv === 'low' && !isDaily(x) && rp.cap - rp.done <= 1;
-    const next = last ? null : todayStudy().find(y => y.a >= nowMin && y.uid !== x.uid && !rp.skip.has(`${y.key}|${y.uid}`));
+    const next = last ? null : todayStudy().find(y => y.a >= nowMin && !y.done && !(y.uid === x.uid && y.key === x.key) && !rp.skip.has(`${y.key}|${y.uid}`));
     const mins = Math.round(x.hours * 60);
     const confetti = Array.from({ length: 28 }, (_, i) =>
       `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 7) * 0.12}s;--r:${(i * 53) % 360}deg;--h:${(i * 47) % 360};--pc:var(--${POP_CONFETTI[i % POP_CONFETTI.length]})"></i>`).join('');
@@ -2592,10 +2606,8 @@
     });
   }
 
-  setInterval(() => checkFinished(0), 1000);
-  // アプリを閉じている間に終わったコマも、30分以内なら開いたときに知らせる
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => checkFinished(30 * 60000), 300); });
-  setTimeout(() => checkFinished(30 * 60000), 1500);
+  setTimeout(() => setInterval(checkFinished, 1000), 1500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) finWait = Date.now() + 12000; });
 
   // ---------- 左右のスワイプで週・日を切り替える（Googleカレンダーと同じ） ----------
   let swipe = null;
@@ -2611,6 +2623,7 @@
     swipe = null;
     if (!quick || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;   // 縦のスクロールは無視
     const v = dx < 0 ? 1 : -1;   // 左へスワイプ → 次
+    ui.sel.clear();
     if (ui.day) { ui.day = ymd(addDays(parse(ui.day), v)); render(); return; }
     const w = weekOf(ui.calDays ? ui.calDays[0] : today());
     if ((v < 0 && w <= 1) || (v > 0 && w >= N)) return;
@@ -2790,7 +2803,7 @@
         if (!mk || !mk.active) return;
       }
       e.preventDefault();
-      const s10 = Math.max(0, Math.min(24 * 60 - 10, Math.round(mkMinute(e.clientY) / 10) * 10));
+      const s10 = Math.max(MIN_H * 60, Math.min(24 * 60 - 10, Math.round(mkMinute(e.clientY) / 10) * 10));
       const [a, b] = s10 >= mk.a0 ? [mk.a0, Math.max(mk.a0 + 10, s10)] : [s10, mk.a0 + 10];
       if (ui.draft && (ui.draft.a !== a || ui.draft.b !== b)) { ui.draft.a = a; ui.draft.b = b; updateDraft(); }
       return;
@@ -2978,6 +2991,8 @@
     if (!findUnit(key, uid)) return;
     const day = ui.calDays[target.col], nk = ymd(day);
     if (!okToPlace(key, uid, day)) return;
+    const gRest = (group || []).find(f => f.t && ui.calDays[f.t.col] && !isRest(day) && isRest(ui.calDays[f.t.col]));
+    if (gRest && !okToPlace(gRest.o.dataset.d, gRest.o.dataset.u, ui.calDays[gRest.t.col])) return;
     // Shift で選んだコマをまとめて動かす：ドラッグ中に見せた位置（placeFollowers が決めた位置）へ置く
     if (group && group.length) {
       let n = placeUnit(key, uid, nk, target.a) ? 1 : 0;
@@ -3284,8 +3299,9 @@
         read: [...$form.querySelectorAll('[name=rcal]:checked')].map(i => ({ id: i.value, name: i.dataset.name })),
         hideLect: !!$form.elements.ghide.checked,
       };
+      // 設定を開いている間に届いた、ほかの端末の記録（睡眠・復習など）を消さないよう、いまの記録に重ねる
       const reconnect = gcal.url !== st.gcal.url || gcal.token !== st.gcal.token;
-      S.settings = { ...st, start, exam, theme: fval('theme'), design: fval('design'), pomo: !!$form.elements.pomo.checked, dailyAt: fval('daily'), dailyAtWE: fval('dailyWE'), gcal };
+      S.settings = { ...S.settings, start, exam, theme: fval('theme'), design: fval('design'), pomo: !!$form.elements.pomo.checked, dailyAt: fval('daily'), dailyAtWE: fval('dailyWE'), gcal };
       if (reconnect) {
         // つなぎ先が変わったら、まず保管してある記録を読み込む（空の記録で上書きしないため）。カレンダーは全部送り直す
         S.gsync = { hash: {}, last: 0, err: '', clast: 0, cerr: '' };
@@ -3329,7 +3345,10 @@
         const data = JSON.parse(await f.text());
         if (!data || data.v !== 1 || !data.settings) throw new Error('format');
         if (!confirm('今の記録を、読み込んだファイルの内容で置き換えます。')) return;
-        S = normalize(data); save(); $dlg.close(); render(); toast('読み込みました');
+        const gcal = S.settings.gcal, on = gcalOn();
+        S = normalize(data);
+        if (on) S.settings.gcal = gcal;   // 書き出したファイルに合言葉は入っていないので、この端末のつなぎ先はそのまま使う
+        save(); $dlg.close(); render(); toast('読み込みました');
       } catch (e) { toast('このファイルは読み込めませんでした'); }
     };
     inp.click();
@@ -3560,13 +3579,18 @@
   // 開きっぱなしでも「今」のコマと日付が進むように
   let lastDay = ymd(today());
   function tick() {
-    if (document.hidden || $dlg.open || drag || rz || mv || mk || document.activeElement?.matches('textarea')) return;
+    if (document.hidden || $dlg.open || drag || rz || mv || mk || memoIn() || document.activeElement?.matches('textarea')) return;
     const d = ymd(today());
+    if (d !== lastDay && sheetOpen()) return;   // 予定を書いている途中なら、書き終わってから
+    if (d !== lastDay && ui.day === lastDay) { ui.day = d; ui.scrollNow = true; }   // 開きっぱなしの「今日」は、日付が変わったら新しい今日へ
     if (ui.tab === 'cal' || d !== lastDay) { lastDay = d; render(); }
   }
   setInterval(tick, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
-  addEventListener('storage', e => { if (e.key === KEY && !drag) { S = load(); render(); } });
+  addEventListener('storage', e => {
+    if (e.key === BASE_KEY) { try { base = JSON.parse(e.newValue); } catch (err) { base = null; } }   // 前に合わせた記録も、もう1つの窓とそろえる（ずれると、消した印が戻る）
+    if (e.key === KEY && !drag) { S = load(); render(); }
+  });
 
   render();
   if (gcalOn()) cloudLoad();
@@ -3576,8 +3600,11 @@
     const hadCtrl = !!navigator.serviceWorker.controller;
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadCtrl || reloaded || drag || $dlg.open) return;
-      reloaded = true; location.reload();
+      if (!hadCtrl || reloaded) return;
+      reloaded = true;
+      // 予定やメモを書いている途中なら、終わるまで待つ
+      const go = () => { if (drag || rz || mk || mv || $dlg.open || sheetOpen() || memoIn() || document.querySelector('.finish') || extOpN || cBusy) setTimeout(go, 1000); else location.reload(); };
+      go();
     });
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
       .then(reg => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }))
